@@ -202,9 +202,12 @@ export function mountPanel(root, initialGraph) {
       message.textContent = errorText;
     } else if (finished) {
       progress.textContent = "Hoàn tất · " + result.passes + " lượt quét";
+      const stats = result.stats;
+      const summary = "Thống kê: " + stats.edgesScanned + " lượt xét cung, "
+        + stats.relaxations + " lần cập nhật nhãn, " + stats.elapsedMs + " ms.";
       message.textContent = result.negativeCycle
-        ? "Có chu trình âm tới được từ nguồn. Trạm chịu ảnh hưởng: " + [...result.affectedNodes].join(", ") + "."
-        : "Đã kiểm tra chu trình âm. Có thể đổi trạm đích để xem kết quả từ cùng nguồn.";
+        ? "Có chu trình âm tới được từ nguồn. Trạm chịu ảnh hưởng: " + [...result.affectedNodes].join(", ") + ". " + summary
+        : "Đã kiểm tra chu trình âm. Có thể đổi trạm đích để xem kết quả từ cùng nguồn. " + summary;
     } else if (step) {
       progress.textContent = "Lượt " + step.pass + " · Bước " + cursor + "/" + result.steps.length
         + " · " + step.edgeId + " (" + step.from + " → " + step.to + ")";

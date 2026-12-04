@@ -134,15 +134,21 @@ function findAffectedNodes(graph, distances, decimalSums) {
     }
   }
   const queue = [...affected];
+  let propagationEdgesScanned = 0;
   for (let head = 0; head < queue.length; head++) {
     for (const next of outgoing.get(queue[head])) {
+      propagationEdgesScanned++;
       if (!affected.has(next)) {
         affected.add(next);
         queue.push(next);
       }
     }
   }
-  return affected;
+  return {
+    affectedNodes: affected,
+    negativeCycleCheckEdges: graph.edges.length,
+    propagationEdgesScanned
+  };
 }
 
 export function runBellmanFord(graph, sourceId, { trace = true } = {}) {
@@ -160,12 +166,17 @@ export function runBellmanFord(graph, sourceId, { trace = true } = {}) {
   distances.set(sourceId, 0);
   const steps = [];
   const decimalSums = new Map();
+  const startedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
   let passes = 0;
   let changed = true;
+  let edgesScanned = 0;
+  let relaxations = 0;
+  let skippedEdges = 0;
 
   for (let pass = 1; pass < graph.nodes.length; pass++) {
     changed = false;
     for (const edge of graph.edges) {
+      edgesScanned++;
       const start = distances.get(edge.from);
       const oldDistance = distances.get(edge.to);
       const oldPredecessor = predecessors.get(edge.to);
@@ -179,7 +190,10 @@ export function runBellmanFord(graph, sourceId, { trace = true } = {}) {
           predecessors.set(edge.to, { nodeId: edge.from, edgeId: edge.id });
           outcome = "updated";
           changed = true;
+          relaxations++;
         }
+      } else {
+        skippedEdges++;
       }
       if (trace) {
         steps.push({
@@ -195,7 +209,10 @@ export function runBellmanFord(graph, sourceId, { trace = true } = {}) {
   }
 
   // Một lượt trọn vẹn không giảm nhãn nào đã chứng minh không còn cung cải thiện.
-  const affectedNodes = changed ? findAffectedNodes(graph, distances, decimalSums) : new Set();
+  const cycleCheck = changed
+    ? findAffectedNodes(graph, distances, decimalSums)
+    : { affectedNodes: new Set(), negativeCycleCheckEdges: 0, propagationEdgesScanned: 0 };
+  const affectedNodes = cycleCheck.affectedNodes;
   const status = new Map();
   for (const { id } of graph.nodes) {
     if (affectedNodes.has(id)) {
@@ -206,13 +223,23 @@ export function runBellmanFord(graph, sourceId, { trace = true } = {}) {
       status.set(id, distances.get(id) === Infinity ? "unreachable" : "finite");
     }
   }
-  return { sourceId, distances, predecessors, status, steps, negativeCycle: affectedNodes.size > 0, affectedNodes, passes };
+  const finishedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const stats = {
+    passes,
+    edgesScanned,
+    relaxations,
+    skippedEdges,
+    negativeCycleCheckEdges: cycleCheck.negativeCycleCheckEdges,
+    propagationEdgesScanned: cycleCheck.propagationEdgesScanned,
+    elapsedMs: Math.max(0, Number((finishedAt - startedAt).toFixed(3)))
+  };
+  return { sourceId, distances, predecessors, status, steps, negativeCycle: affectedNodes.size > 0, affectedNodes, passes, stats };
 }
 
 export function reconstructPath(result, targetId) {
   if (typeof result?.status?.has !== "function" || typeof result.status.get !== "function" ||
-      typeof result.distances?.get !== "function" || typeof result.predecessors?.get !== "function" ||
-      !Number.isInteger(result.distances.size) || !result.status.has(result.sourceId)) {
+    typeof result.distances?.get !== "function" || typeof result.predecessors?.get !== "function" ||
+    !Number.isInteger(result.distances.size) || !result.status.has(result.sourceId)) {
     throw failure("INVALID_RESULT", "Cần kết quả đã tính bằng Bellman–Ford.");
   }
   if (!result.status.has(targetId)) {
@@ -232,7 +259,7 @@ export function reconstructPath(result, targetId) {
   while (current !== result.sourceId) {
     const previous = result.predecessors.get(current);
     if (!previous || typeof previous.edgeId !== "string" || !result.status.has(previous.nodeId) ||
-        nodeIds.length >= result.distances.size) {
+      nodeIds.length >= result.distances.size) {
       throw failure("INVALID_RESULT", "Chuỗi tiền nhiệm không dẫn về trạm nguồn.");
     }
     edgeIds.push(previous.edgeId);
