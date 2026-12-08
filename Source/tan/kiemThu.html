@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kiểm thử phần của Tân</title>
+<style>
+  :root { --bg:#f7f7f5; --fg:#1d1d1b; --muted:#5f5e5a; --card:#fff; --line:#dcdad3; --ok:#1d7a46; --bad:#b3261e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161615; --fg:#ecebe6; --muted:#a3a29b; --card:#1f1f1d; --line:#34332f; --ok:#5cc58a; --bad:#f2837b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:24px 16px; background:var(--bg); color:var(--fg);
+         font:16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width:760px; margin:0 auto; }
+  h1 { font-size:1.4rem; margin:0 0 4px; }
+  p.sub { margin:0 0 16px; color:var(--muted); }
+  #total { font-size:1.1rem; font-weight:600; padding:12px 16px; border:1px solid var(--line);
+           border-radius:8px; background:var(--card); margin-bottom:16px; }
+  #total.ok { border-color:var(--ok); } #total.bad { border-color:var(--bad); }
+  ol { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+  li { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 14px; }
+  .mark { display:inline-block; width:3.4em; font-weight:700; }
+  .pass .mark { color:var(--ok); } .fail .mark { color:var(--bad); }
+  .detail { display:block; margin:4px 0 0 3.4em; color:var(--muted); font-size:.9rem; overflow-wrap:anywhere; }
+  .demo { margin-top:20px; padding:14px 16px; background:var(--card); border:1px solid var(--line); border-radius:8px; }
+  .demo h2 { font-size:1rem; margin:0 0 6px; }
+  .note { margin-top:20px; color:var(--muted); font-size:.9rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Kiểm thử phần của Tân</h1>
+  <p class="sub">Trang này tự chạy khi mở. Cần mở bằng Live Server (HTTP), không mở trực tiếp tệp bằng đường dẫn <code>file://</code>.</p>
+  <div id="total" role="status">Đang chạy…</div>
+  <ol id="list"></ol>
+  <section class="demo">
+    <h2>Ví dụ chung: đổi phí e2 (B → A) từ 1 lên 5</h2>
+    <div id="demo">Đang tính…</div>
+  </section>
+  <p class="note">Trang này chạy 11 kiểm tra chính. Bộ đầy đủ 25 ca nằm trong các tệp <code>*.test.mjs</code> và chạy bằng Node.</p>
+</main>
+
+<script>
+  // Nếu mở bằng file://, trình duyệt chặn module nên phần kiểm thử không chạy được.
+  setTimeout(function () {
+    var total = document.getElementById("total");
+    if (total && total.textContent.indexOf("Đang") === 0) {
+      total.className = "bad";
+      total.textContent = location.protocol === "file:"
+        ? "Trang đang mở bằng file://, trình duyệt chặn nên không chạy được. Hãy chuột phải tệp này trong VS Code và chọn Open with Live Server."
+        : "Không chạy được. Mở Console của trình duyệt (F12) để xem lỗi.";
+    }
+  }, 2500);
+</script>
+<script type="module">
+import * as link from "./lienKet.mjs";
+import { runDijkstra } from "./dijkstra.mjs";
+import { compareCostChange } from "./soSanhPhi.mjs";
+import { addExact, subtractExact } from "./soThapPhan.mjs";
+
+const { runBellmanFord, reconstructPath, validateGraph } = link;
+const list = document.getElementById("list");
+const total = document.getElementById("total");
+const demo = document.getElementById("demo");
+
+function check(name, fn) {
+  const item = document.createElement("li");
+  const mark = document.createElement("span");
+  mark.className = "mark";
+  const label = document.createElement("span");
+  label.textContent = name;
+  item.append(mark, label);
+  try {
+    const detail = fn();
+    item.className = "pass";
+    mark.textContent = "ĐẠT";
+    if (detail) {
+      const note = document.createElement("span");
+      note.className = "detail";
+      note.textContent = detail;
+      item.append(note);
+    }
+    list.append(item);
+    return true;
+  } catch (error) {
+    item.className = "fail";
+    mark.textContent = "LỖI";
+    const note = document.createElement("span");
+    note.className = "detail";
+    note.textContent = (error && error.message) || String(error);
+    item.append(note);
+    list.append(item);
+    return false;
+  }
+}
+
+function expect(condition, message) {
+  if (!condition) throw new Error(message);
+}
+function expectEqual(actual, expected, label) {
+  const a = JSON.stringify(actual), e = JSON.stringify(expected);
+  if (a !== e) throw new Error(`${label}: nhận ${a}, cần ${e}`);
+}
+function expectThrowsCode(fn, code) {
+  try { fn(); } catch (error) {
+    if (error.code === code) return;
+    throw new Error(`Cần mã lỗi ${code}, nhận ${error.code}`);
+  }
+  throw new Error(`Cần ném lỗi ${code} nhưng không có lỗi`);
+}
+function network(ids, arcs) {
+  return { directed: true, costModel: "operating", nodes: ids.map(id => ({ id })),
+    edges: arcs.map(([from, to, cost], i) => ({ id: "e" + (i + 1), from, to, cost })) };
+}
+
+let graph;
+try {
+  const response = await fetch("../data/sampleGraph.json");
+  if (!response.ok) throw new Error("HTTP " + response.status);
+  graph = await response.json();
+} catch (error) {
+  total.className = "bad";
+  total.textContent = "Không đọc được Source/data/sampleGraph.json (" + error.message + "). Hãy mở trang bằng Live Server từ thư mục gốc repo.";
+  throw error;
+}
+
+const results = [
+  check("lienKet xuất đủ ba hàm của Bellman–Ford", () => {
+    for (const name of ["validateGraph", "runBellmanFord", "reconstructPath"]) {
+      expect(typeof link[name] === "function", `thiếu ${name}`);
+    }
+  }),
+  check("Mạng mẫu hợp lệ theo validateGraph", () => expect(validateGraph(graph).ok, "validateGraph báo lỗi")),
+  check("Bellman–Ford: S → T cho tuyến S → B → A → T, phí 6", () => {
+    const route = reconstructPath(runBellmanFord(graph, "S", { trace: false }), "T");
+    expectEqual(route.nodeIds, ["S", "B", "A", "T"], "nodeIds");
+    expectEqual(route.totalCost, 6, "totalCost");
+    return route.nodeIds.join(" → ") + " = " + route.totalCost;
+  }),
+  check("So sánh phí: e2 từ 1 lên 5 làm tuyến đổi 6 → 7", () => {
+    const r = compareCostChange(graph, "S", "T", { edgeId: "e2", cost: 5 });
+    expectEqual(r.before.totalCost, 6, "phí trước");
+    expectEqual(r.after.totalCost, 7, "phí sau");
+    expectEqual(r.after.nodeIds, ["S", "A", "T"], "tuyến sau");
+    expect(r.routeChanged && r.costDelta === 1 && r.usedChangedEdge, "cờ so sánh sai");
+    return `chênh lệch ${r.costDelta > 0 ? "+" : ""}${r.costDelta}`;
+  }),
+  check("So sánh phí không sửa đồ thị gốc", () => {
+    const snapshot = JSON.stringify(graph);
+    compareCostChange(graph, "S", "T", { edgeId: "e2", cost: 5 });
+    expect(JSON.stringify(graph) === snapshot, "đồ thị gốc bị thay đổi");
+  }),
+  check("So sánh phí báo lỗi đúng mã khi nhập sai", () => {
+    expectThrowsCode(() => compareCostChange(graph, "S", "T", { edgeId: "zz", cost: 1 }), "UNKNOWN_EDGE");
+    expectThrowsCode(() => compareCostChange(graph, "S", "T", { edgeId: "e2", cost: NaN }), "INVALID_COST");
+    expectThrowsCode(() => compareCostChange(graph, "S", "T", { edgeId: "e2", cost: -1 }), "NEGATIVE_COST_NOT_ALLOWED");
+  }),
+  check("Dijkstra cho cùng kết quả với Bellman–Ford trên mạng mẫu", () => {
+    const d = reconstructPath(runDijkstra(graph, "S"), "T");
+    const b = reconstructPath(runBellmanFord(graph, "S"), "T");
+    expectEqual(d, b, "tuyến");
+  }),
+  check("Dijkstra trả đủ trường như Bellman–Ford, kể cả stats", () => {
+    const d = runDijkstra(graph, "S"), b = runBellmanFord(graph, "S");
+    for (const key of Object.keys(b)) expect(key in d, `thiếu trường ${key}`);
+    for (const key of Object.keys(b.stats)) expect(typeof d.stats[key] === "number", `stats.${key}`);
+    return `Dijkstra xét ${d.stats.edgesScanned} cung, Bellman–Ford xét ${b.stats.edgesScanned} cung`;
+  }),
+  check("Dijkstra từ chối phí âm", () => {
+    expectThrowsCode(() => runDijkstra({ ...network(["S", "T"], [["S", "T", -1]]), costModel: "net" }, "S"),
+      "NEGATIVE_COST_NOT_SUPPORTED");
+  }),
+  check("Phép cộng/trừ thập phân chính xác (0,1 + 0,2 = 0,3)", () => {
+    expectEqual(addExact(0.1, 0.2), 0.3, "0,1 + 0,2");
+    expectEqual(subtractExact(0.3, 0.1), 0.2, "0,3 − 0,1");
+  }),
+  check("Đối chiếu Dijkstra với Bellman–Ford trên 200 mạng ngẫu nhiên", () => {
+    let seed = 91;
+    const below = n => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return Math.floor(seed / 2 ** 32 * n); };
+    let pairs = 0;
+    for (let k = 0; k < 200; k++) {
+      const size = 1 + below(7);
+      const ids = Array.from({ length: size }, (_, i) => "n" + i);
+      const arcs = Array.from({ length: below(size * size + 1) }, () => [ids[below(size)], ids[below(size)], below(40) / 10]);
+      const g = network(ids, arcs);
+      for (const source of ids) {
+        const d = runDijkstra(g, source), b = runBellmanFord(g, source);
+        for (const target of ids) {
+          const x = reconstructPath(d, target), y = reconstructPath(b, target);
+          expect(x.status === y.status && x.totalCost === y.totalCost,
+            `khác nhau ở mạng ${k}, ${source} → ${target}`);
+          pairs++;
+        }
+      }
+    }
+    return pairs + " cặp nguồn–đích khớp";
+  })
+];
+
+const passed = results.filter(Boolean).length;
+total.className = passed === results.length ? "ok" : "bad";
+total.textContent = `${passed}/${results.length} kiểm tra đạt` +
+  (passed === results.length ? " — code hoạt động." : " — có lỗi, xem các dòng LỖI bên dưới.");
+
+try {
+  demo.textContent = compareCostChange(graph, "S", "T", { edgeId: "e2", cost: 5 }).summary;
+} catch (error) {
+  demo.textContent = "Lỗi: " + error.message;
+}
+</script>
+</body>
+</html>
