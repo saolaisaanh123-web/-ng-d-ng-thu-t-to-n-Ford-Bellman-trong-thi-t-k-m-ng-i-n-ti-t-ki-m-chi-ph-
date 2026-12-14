@@ -3,7 +3,7 @@ import { validateGraph } from './bellmanFord.mjs';
 // Bộ vẽ chỉ nhận kết quả qua ID. Tọa độ SVG không tham gia tính chi phí.
 const svgNS = 'http://www.w3.org/2000/svg';
 const canvas = { width: 680, height: 340 };
-const ink = { line: '#637783', path: '#006b60', current: '#995004', node: '#203f49' };
+const ink = { line: '#637783', path: '#006b60', current: '#995004', node: '#203f49', tree: '#5b9a86' };
 
 function element(parent, name, attributes, text) {
   const child = document.createElementNS(svgNS, name);
@@ -133,52 +133,67 @@ function chooseLabel(shape, width, fits) {
   return label;
 }
 
-function paintEdge(svg, edge, shape, current, chosen, fits) {
-  const color = current ? ink.current : chosen ? ink.path : ink.line;
-  const g = element(svg, 'g', { 'data-edge-id': edge.id, class: current ? 'bf-current' : chosen ? 'bf-path' : 'bf-edge' });
+function paintEdge(svg, edge, shape, current, chosen, tree, fits) {
+  const color = current ? ink.current : chosen ? ink.path : tree ? ink.tree : ink.line;
+  const kind = current ? ' bf-current' : chosen ? ' bf-path' : tree ? ' bf-tree' : '';
+  const g = element(svg, 'g', { 'data-edge-id': edge.id, class: 'bf-edge' + kind });
   element(g, 'title', {}, edge.id + ' · ' + edge.from + ' → ' + edge.to + ' · ' + edge.cost + ' nghìn đồng/MWh');
   element(g, 'path', {
-    d: shape.d, fill: 'none', stroke: color, 'stroke-width': current || chosen ? 4 : 2,
-    'stroke-dasharray': current ? '7 5' : 'none'
+    d: shape.d, fill: 'none', stroke: color, 'stroke-width': current || chosen ? 4 : tree ? 3 : 2,
+    'stroke-dasharray': current ? '7 5' : 'none', class: 'bf-edge-line'
   });
   const wing = moveTowards(shape.end, shape.bend, 12);
   const dx = (shape.end.x - wing.x) * 0.42;
   const dy = (shape.end.y - wing.y) * 0.42;
-  element(g, 'polygon', { points: [xy(shape.end), (wing.x - dy) + ',' + (wing.y + dx), (wing.x + dy) + ',' + (wing.y - dx)].join(' '), fill: color });
+  element(g, 'polygon', { points: [xy(shape.end), (wing.x - dy) + ',' + (wing.y + dx), (wing.x + dy) + ',' + (wing.y - dx)].join(' '), fill: color, class: 'bf-edge-arrow' });
 
   const fee = String(edge.cost);
   const width = Math.max(30, fee.length * 9 + 15);
   const anchor = shape.label;
   shape.label = chooseLabel(shape, width, fits);
   if (shape.leader) element(g, 'line', {
-    x1: anchor.x, y1: anchor.y, x2: shape.label.x, y2: shape.label.y, stroke: color
+    x1: anchor.x, y1: anchor.y, x2: shape.label.x, y2: shape.label.y, stroke: color, class: 'bf-leader'
   });
   element(g, 'rect', {
     x: shape.label.x - width / 2, y: shape.label.y - 11, width, height: 22, rx: 7,
-    fill: current ? '#fff1da' : chosen ? '#d5f2e8' : '#fff', stroke: current || chosen ? color : '#a7b8bb'
+    fill: current ? '#fff1da' : chosen ? '#d5f2e8' : '#fff', stroke: current || chosen ? color : '#a7b8bb', class: 'bf-fee'
   });
-  element(g, 'text', { x: shape.label.x, y: shape.label.y + 5, 'font-size': 14, 'font-weight': 650, fill: color }, fee);
+  element(g, 'text', { x: shape.label.x, y: shape.label.y + 5, 'font-size': 14, 'font-weight': 650, fill: color, class: 'bf-fee-text' }, fee);
   return width;
 }
 
 function paintStation(svg, node, p, state) {
   const source = node.id === state.sourceId;
   const target = node.id === state.targetId;
-  const g = element(svg, 'g', { 'data-node-id': node.id });
+  const status = state.statuses?.get(node.id);
+  const text = state.labels?.get(node.id);
+  const classes = ['bf-node'];
+  if (source) classes.push('bf-source');
+  if (target) classes.push('bf-target');
+  if (status) classes.push('bf-' + status);
+  if (state.activeNodeId === node.id) classes.push('bf-active');
+  const g = element(svg, 'g', { 'data-node-id': node.id, class: classes.join(' ') });
   const label = typeof node.label === 'string' && node.label ? node.label : node.id;
-  element(g, 'title', {}, label);
+  element(g, 'title', {}, text === undefined ? label : label + ' · nhãn chi phí ' + text);
   if (source) {
-    element(g, 'rect', { x: p.x - 18, y: p.y - 18, width: 36, height: 36, rx: 8, fill: ink.node, stroke: ink.node, 'stroke-width': 2 });
+    element(g, 'rect', { x: p.x - 18, y: p.y - 18, width: 36, height: 36, rx: 8, fill: ink.node, stroke: ink.node, 'stroke-width': 2, class: 'bf-node-shape' });
   } else {
-    element(g, 'circle', { cx: p.x, cy: p.y, r: 18, fill: target ? '#d5f2e8' : '#fff', stroke: target ? ink.path : ink.node, 'stroke-width': 2.5 });
+    element(g, 'circle', { cx: p.x, cy: p.y, r: 18, fill: target ? '#d5f2e8' : '#fff', stroke: target ? ink.path : ink.node, 'stroke-width': 2.5, class: 'bf-node-shape' });
   }
-  if (target) element(g, 'circle', { cx: p.x, cy: p.y, r: 22, fill: 'none', stroke: ink.path, 'stroke-width': 1.5 });
+  if (target) element(g, 'circle', { cx: p.x, cy: p.y, r: 22, fill: 'none', stroke: ink.path, 'stroke-width': 1.5, class: 'bf-target-ring' });
+  if (state.activeNodeId === node.id) element(g, 'circle', { cx: p.x, cy: p.y, r: 27, fill: 'none', stroke: ink.current, 'stroke-width': 2.5, class: 'bf-pulse' });
   const shortId = Array.from(node.id);
   const glyph = shortId.length > 4 ? shortId.slice(0, 3).join('') + '…' : node.id;
-  element(g, 'text', { x: p.x, y: p.y + 5.5, fill: source ? '#fff' : ink.node, 'font-weight': 750, 'font-size': shortId.length < 3 ? 17 : 12 }, glyph);
+  element(g, 'text', { x: p.x, y: p.y + 5.5, fill: source ? '#fff' : ink.node, 'font-weight': 750, 'font-size': shortId.length < 3 ? 17 : 12, class: 'bf-node-text' }, glyph);
   if (source || target) {
     const description = source && target ? 'Nguồn / đích' : source ? 'Nguồn' : 'Đích';
-    element(g, 'text', { x: p.x, y: p.y + 39, fill: ink.node, 'font-weight': 650, 'font-size': 13 }, description);
+    element(g, 'text', { x: p.x, y: p.y + 39, fill: ink.node, 'font-weight': 650, 'font-size': 13, class: 'bf-role' }, description);
+  }
+  if (text !== undefined) {
+    // Nhãn chi phí d[v] hiện ngay trên trạm để người xem thấy nhãn đổi theo từng bước.
+    const width = Math.max(28, text.length * 8 + 14);
+    element(g, 'rect', { x: p.x - width / 2, y: p.y - 44, width, height: 20, rx: 10, fill: '#fff', stroke: '#a7b8bb', class: 'bf-dist' });
+    element(g, 'text', { x: p.x, y: p.y - 30, 'font-size': 12.5, 'font-weight': 700, fill: ink.node, class: 'bf-dist-text' }, text);
   }
 }
 
@@ -200,6 +215,7 @@ export function drawGraph(svg, graph, state = {}) {
   for (const [id, p] of positions) {
     fits(p.x, p.y, 46, 46, true);
     if (id === state.sourceId || id === state.targetId) fits(p.x, p.y + 35, 76, 18, true);
+    if (state.labels) fits(p.x, p.y - 34, 64, 24, true);
   }
   const pairs = new Map();
   for (const edge of graph.edges) {
@@ -209,12 +225,13 @@ export function drawGraph(svg, graph, state = {}) {
   }
 
   const selected = new Set(state.pathEdgeIds || []);
+  const tree = new Set(state.treeEdgeIds || []);
   let left = 0, top = 0, right = canvas.width, bottom = canvas.height;
   for (const group of pairs.values()) {
     for (const [index, edge] of group.entries()) {
       const lane = index - (group.length - 1) / 2;
       const shape = geometry(edge, positions, lane, index);
-      const width = paintEdge(svg, edge, shape, state.currentEdgeId === edge.id, selected.has(edge.id), fits);
+      const width = paintEdge(svg, edge, shape, state.currentEdgeId === edge.id, selected.has(edge.id), tree.has(edge.id), fits);
       left = Math.min(left, (shape.leftBend ?? shape.bend.x) - 14, shape.label.x - width / 2 - 4);
       right = Math.max(right, shape.bend.x + 14, shape.label.x + width / 2 + 4);
       top = Math.min(top, shape.bend.y - 14, shape.label.y - 14);
@@ -225,6 +242,7 @@ export function drawGraph(svg, graph, state = {}) {
     const p = positions.get(node.id);
     paintStation(svg, node, p, state);
     bottom = Math.max(bottom, p.y + 48);
+    if (state.labels) top = Math.min(top, p.y - 52);
   }
   svg.setAttribute('viewBox', [left, top, right - left, bottom - top].join(' '));
 }
