@@ -81,16 +81,16 @@ function unitsAt(parts, exponent) {
   return parts.units * 10n ** BigInt(parts.exponent - exponent);
 }
 
-function addCost(distance, edge, decimalSums) {
-  const cost = edge.cost;
-  if (cost === 0) return distance;
-  if (distance === 0) return cost;
+function addCostIndexed(distance, cost, edgeIdx, cacheDist, cacheSum) {
+  if (cost === 0) return distance === 0 ? 0 : distance;
+  if (distance === 0) return cost === 0 ? 0 : cost;
   const sum = distance + cost;
-  if (Number.isSafeInteger(distance) && Number.isSafeInteger(cost) && Number.isSafeInteger(sum)) return sum;
+  if (Number.isSafeInteger(distance) && Number.isSafeInteger(cost) && Number.isSafeInteger(sum)) {
+    return sum === 0 ? 0 : sum;
+  }
 
   // Chi phí cung cố định trong một lần chạy. Dùng lại tổng nếu nhãn đầu cung chưa đổi.
-  const previous = decimalSums.get(edge);
-  if (previous?.distance === distance) return previous.sum;
+  if (cacheDist[edgeIdx] === distance) return cacheSum[edgeIdx];
 
   // Cộng theo cùng đơn vị thập phân để một vòng có tổng phí 0 không bị làm tròn thành vòng âm.
   const left = decimalParts(distance);
@@ -102,8 +102,10 @@ function addCost(distance, edge, decimalSums) {
     const stored = decimalParts(rounded);
     const common = Math.min(exponent, stored.exponent);
     if (unitsAt({ units, exponent }, common) === unitsAt(stored, common)) {
-      decimalSums.set(edge, { distance, sum: rounded });
-      return rounded;
+      const normalized = rounded === 0 ? 0 : rounded;
+      cacheDist[edgeIdx] = distance;
+      cacheSum[edgeIdx] = normalized;
+      return normalized;
     }
   }
   throw failure("COST_OUT_OF_RANGE", "Tổng phí nằm ngoài phạm vi hoặc độ chính xác của kiểu Number.");
@@ -123,30 +125,54 @@ function describeStep(edge, start, oldDistance, candidate, outcome) {
 
 // Sau V−1 lượt, các đầu nhận còn giảm được là hạt giống.
 // Mọi đỉnh đi tiếp được từ một hạt giống cũng có chi phí không có cận dưới.
-function findAffectedNodes(graph, distances, decimalSums) {
-  const outgoing = new Map(graph.nodes.map(node => [node.id, []]));
-  const affected = new Set();
-  for (const edge of graph.edges) {
-    outgoing.get(edge.from).push(edge.to);
-    const start = distances.get(edge.from);
-    if (start !== Infinity && addCost(start, edge, decimalSums) < distances.get(edge.to)) {
-      affected.add(edge.to);
-    }
-  }
-  const queue = [...affected];
-  let propagationEdgesScanned = 0;
-  for (let head = 0; head < queue.length; head++) {
-    for (const next of outgoing.get(queue[head])) {
-      propagationEdgesScanned++;
-      if (!affected.has(next)) {
-        affected.add(next);
-        queue.push(next);
+function findAffectedNodesIndexed(nodeCount, edgeCount, fromIdx, toIdx, edgeCosts, dist, cacheDist, cacheSum) {
+  const degree = new Int32Array(nodeCount);
+  const affected = new Uint8Array(nodeCount);
+  const queue = new Int32Array(nodeCount);
+  let tail = 0;
+
+  for (let e = 0; e < edgeCount; e++) {
+    const u = fromIdx[e];
+    const v = toIdx[e];
+    degree[u]++;
+    const start = dist[u];
+    if (start !== Infinity && addCostIndexed(start, edgeCosts[e], e, cacheDist, cacheSum) < dist[v]) {
+      if (!affected[v]) {
+        affected[v] = 1;
+        queue[tail++] = v;
       }
     }
   }
+
+  let propagationEdgesScanned = 0;
+  if (tail > 0) {
+    // Xây danh sách kề nén (CSR) để BFS không cấp phát mảng con theo từng đỉnh.
+    const offsets = new Int32Array(nodeCount + 1);
+    for (let i = 0; i < nodeCount; i++) offsets[i + 1] = offsets[i] + degree[i];
+    const cursor = offsets.slice(0, nodeCount);
+    const targets = new Int32Array(edgeCount);
+    for (let e = 0; e < edgeCount; e++) {
+      targets[cursor[fromIdx[e]]++] = toIdx[e];
+    }
+
+    for (let head = 0; head < tail; head++) {
+      const u = queue[head];
+      const end = offsets[u + 1];
+      for (let i = offsets[u]; i < end; i++) {
+        propagationEdgesScanned++;
+        const next = targets[i];
+        if (!affected[next]) {
+          affected[next] = 1;
+          queue[tail++] = next;
+        }
+      }
+    }
+  }
+
   return {
-    affectedNodes: affected,
-    negativeCycleCheckEdges: graph.edges.length,
+    affected,
+    affectedCount: tail,
+    negativeCycleCheckEdges: edgeCount,
     propagationEdgesScanned
   };
 }
@@ -158,14 +184,42 @@ export function runBellmanFord(graph, sourceId, { trace = true } = {}) {
     error.issues = validation.issues;
     throw error;
   }
-  const distances = new Map(graph.nodes.map(node => [node.id, Infinity]));
-  const predecessors = new Map(graph.nodes.map(node => [node.id, null]));
-  if (!distances.has(sourceId)) {
+
+  const nodeCount = graph.nodes.length;
+  const edgeCount = graph.edges.length;
+  const nodeIds = new Array(nodeCount);
+  const nodeIndex = new Map();
+  for (let i = 0; i < nodeCount; i++) {
+    const id = graph.nodes[i].id;
+    nodeIds[i] = id;
+    nodeIndex.set(id, i);
+  }
+  const sourceIndex = nodeIndex.get(sourceId);
+  if (sourceIndex === undefined) {
     throw failure("UNKNOWN_SOURCE", "Trạm nguồn chưa có trong mạng.");
   }
-  distances.set(sourceId, 0);
+
+  const fromIdx = new Int32Array(edgeCount);
+  const toIdx = new Int32Array(edgeCount);
+  const edgeCosts = new Float64Array(edgeCount);
+  for (let e = 0; e < edgeCount; e++) {
+    const edge = graph.edges[e];
+    fromIdx[e] = nodeIndex.get(edge.from);
+    toIdx[e] = nodeIndex.get(edge.to);
+    edgeCosts[e] = edge.cost;
+  }
+
+  const dist = new Float64Array(nodeCount);
+  dist.fill(Infinity);
+  dist[sourceIndex] = 0;
+  const predEdge = new Int32Array(nodeCount);
+  predEdge.fill(-1);
+
+  const cacheDist = new Float64Array(edgeCount);
+  cacheDist.fill(NaN);
+  const cacheSum = new Float64Array(edgeCount);
+
   const steps = [];
-  const decimalSums = new Map();
   const startedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
   let passes = 0;
   let changed = true;
@@ -173,56 +227,94 @@ export function runBellmanFord(graph, sourceId, { trace = true } = {}) {
   let relaxations = 0;
   let skippedEdges = 0;
 
-  for (let pass = 1; pass < graph.nodes.length; pass++) {
-    changed = false;
-    for (const edge of graph.edges) {
-      edgesScanned++;
-      const start = distances.get(edge.from);
-      const oldDistance = distances.get(edge.to);
-      const oldPredecessor = predecessors.get(edge.to);
-      let outcome = "skipped";
-      let candidate = Infinity;
-      if (start !== Infinity) {
-        candidate = addCost(start, edge, decimalSums);
-        outcome = "unchanged";
-        if (candidate < oldDistance) {
-          distances.set(edge.to, candidate);
-          predecessors.set(edge.to, { nodeId: edge.from, edgeId: edge.id });
-          outcome = "updated";
+  if (!trace) {
+    for (let pass = 1; pass < nodeCount; pass++) {
+      changed = false;
+      for (let e = 0; e < edgeCount; e++) {
+        edgesScanned++;
+        const start = dist[fromIdx[e]];
+        if (start === Infinity) {
+          skippedEdges++;
+          continue;
+        }
+        const v = toIdx[e];
+        const candidate = addCostIndexed(start, edgeCosts[e], e, cacheDist, cacheSum);
+        if (candidate < dist[v]) {
+          dist[v] = candidate;
+          predEdge[v] = e;
           changed = true;
           relaxations++;
         }
-      } else {
-        skippedEdges++;
       }
-      if (trace) {
+      passes = pass;
+      if (!changed) break;
+    }
+  } else {
+    const predObjs = new Array(nodeCount).fill(null);
+    for (let pass = 1; pass < nodeCount; pass++) {
+      changed = false;
+      for (let e = 0; e < edgeCount; e++) {
+        edgesScanned++;
+        const edge = graph.edges[e];
+        const u = fromIdx[e];
+        const v = toIdx[e];
+        const start = dist[u];
+        const oldDistance = dist[v];
+        const oldPredecessor = predObjs[v];
+        let outcome = "skipped";
+        let candidate = Infinity;
+        if (start !== Infinity) {
+          candidate = addCostIndexed(start, edgeCosts[e], e, cacheDist, cacheSum);
+          outcome = "unchanged";
+          if (candidate < oldDistance) {
+            dist[v] = candidate;
+            predEdge[v] = e;
+            predObjs[v] = { nodeId: edge.from, edgeId: edge.id };
+            outcome = "updated";
+            changed = true;
+            relaxations++;
+          }
+        } else {
+          skippedEdges++;
+        }
         steps.push({
           pass, edgeId: edge.id, from: edge.from, to: edge.to, outcome,
-          oldDistance, newDistance: distances.get(edge.to),
-          oldPredecessor, newPredecessor: predecessors.get(edge.to),
+          oldDistance, newDistance: dist[v],
+          oldPredecessor, newPredecessor: predObjs[v],
           message: describeStep(edge, start, oldDistance, candidate, outcome)
         });
       }
+      passes = pass;
+      if (!changed) break;
     }
-    passes = pass;
-    if (!changed) break;
   }
 
   // Một lượt trọn vẹn không giảm nhãn nào đã chứng minh không còn cung cải thiện.
   const cycleCheck = changed
-    ? findAffectedNodes(graph, distances, decimalSums)
-    : { affectedNodes: new Set(), negativeCycleCheckEdges: 0, propagationEdgesScanned: 0 };
-  const affectedNodes = cycleCheck.affectedNodes;
+    ? findAffectedNodesIndexed(nodeCount, edgeCount, fromIdx, toIdx, edgeCosts, dist, cacheDist, cacheSum)
+    : { affected: null, affectedCount: 0, negativeCycleCheckEdges: 0, propagationEdgesScanned: 0 };
+
+  const distances = new Map();
+  const predecessors = new Map();
   const status = new Map();
-  for (const { id } of graph.nodes) {
-    if (affectedNodes.has(id)) {
+  const affectedNodes = new Set();
+
+  for (let i = 0; i < nodeCount; i++) {
+    const id = nodeIds[i];
+    if (cycleCheck.affected && cycleCheck.affected[i]) {
+      affectedNodes.add(id);
       distances.set(id, -Infinity);
       predecessors.set(id, null);
       status.set(id, "unbounded");
     } else {
-      status.set(id, distances.get(id) === Infinity ? "unreachable" : "finite");
+      const d = dist[i];
+      distances.set(id, d);
+      const pe = predEdge[i];
+      predecessors.set(id, pe === -1 ? null : { nodeId: graph.edges[pe].from, edgeId: graph.edges[pe].id });
+      status.set(id, d === Infinity ? "unreachable" : "finite");
     }
   }
+
   const finishedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
   const stats = {
     passes,
@@ -255,13 +347,18 @@ export function reconstructPath(result, targetId) {
 
   const nodeIds = [targetId];
   const edgeIds = [];
+  const visited = new Set([targetId]);
   let current = targetId;
   while (current !== result.sourceId) {
     const previous = result.predecessors.get(current);
-    if (!previous || typeof previous.edgeId !== "string" || !result.status.has(previous.nodeId) ||
+    if (!previous || typeof previous.edgeId !== "string" || !previous.edgeId ||
+      previous.edgeId !== previous.edgeId.trim() ||
+      result.status.get(previous.nodeId) !== "finite" ||
+      visited.has(previous.nodeId) ||
       nodeIds.length >= result.distances.size) {
       throw failure("INVALID_RESULT", "Chuỗi tiền nhiệm không dẫn về trạm nguồn.");
     }
+    visited.add(previous.nodeId);
     edgeIds.push(previous.edgeId);
     nodeIds.push(previous.nodeId);
     current = previous.nodeId;
