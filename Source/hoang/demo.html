@@ -36,22 +36,43 @@
           <option value="custom" disabled hidden>Mạng vừa sửa phí</option>
         </select>
       </label>
-      <form id="bf-price-form">
-        <label class="bf-field" for="bf-edge-cost"><span>Phí B → A (nghìn đồng/MWh)</span>
-          <input type="number" step="any" id="bf-edge-cost" min="0" required disabled>
-        </label>
-        <button type="submit" class="bf-button" id="bf-apply" disabled>Áp dụng phí</button>
-      </form>
     </div>
     <p id="bf-scenario-description" class="bf-scenario-description" aria-live="polite"></p>
     <div id="bf-host" aria-label="Mô phỏng Bellman–Ford">Đang tải mô hình…</div>
+    <section class="ed" id="bf-editor" aria-labelledby="ed-title">
+      <div class="ed-head"><h2 id="ed-title">Quản lý mạng điện</h2><button type="button" id="ed-undo">Hoàn tác</button></div>
+      <p id="ed-message" role="status"></p>
+      <div class="ed-grid">
+        <div>
+          <h3>Trạm điện</h3>
+          <form id="ed-station-form">
+            <label>Mã trạm <input id="ed-id" maxlength="12" required></label>
+            <label>Tên (tùy chọn) <input id="ed-label" maxlength="40"></label>
+            <button>Thêm trạm</button>
+          </form>
+          <ul id="ed-stations"></ul>
+        </div>
+        <div>
+          <h3>Tuyến đường điện (một chiều)</h3>
+          <form id="ed-line-form">
+            <label>Từ <select id="ed-from"></select></label>
+            <label>Đến <select id="ed-to"></select></label>
+            <label>Chi phí (nghìn đồng/MWh) <input id="ed-cost" type="number" step="any" required></label>
+            <button>Thêm tuyến</button>
+          </form>
+          <label class="ed-check"><input type="checkbox" id="ed-net"> Cho phép phí âm (ưu đãi giả định)</label>
+          <div class="ed-scroll"><table><thead><tr><th>Mã</th><th>Hướng</th><th>Chi phí</th><th></th></tr></thead><tbody id="ed-lines"></tbody></table></div>
+        </div>
+      </div>
+    </section>
   </main>
   <dialog id="bf-help" aria-labelledby="bf-help-heading">
     <h2 id="bf-help-heading">Cách chạy thử</h2>
     <ol>
       <li>Chọn mạng phí cơ sở, trạm nguồn S và trạm đích T. Nhấn <strong>Tính tuyến</strong> để xem tổng phí và các cung được chọn.</li>
       <li>Chạy từng bước để xem chi phí đến mỗi trạm thay đổi. Nút lùi hoàn tác một bước trên bảng.</li>
-      <li>Tăng phí B → A lên 5, áp dụng và tính lại. Đối chiếu tuyến mới với đường ban đầu.</li>
+      <li>Trong mục Quản lý mạng điện, đổi chi phí tuyến e2 (B → A) thành 5 rồi tính lại. Đối chiếu tuyến mới với đường ban đầu.</li>
+      <li>Thêm trạm, nối tuyến và nhập chi phí; sơ đồ cập nhật ngay. Nút Hoàn tác khôi phục thao tác trước. Tải lại trang sẽ mất các thay đổi.</li>
       <li>Thử trạm cô lập hoặc chu trình âm. Trong kịch bản chu trình âm, chuyển đích sang C để xem một trạm vẫn có nghiệm hữu hạn.</li>
     </ol>
     <p>Phí truyền tải là dữ liệu giả định cho 1 MWh. Sơ đồ mô tả các tuyến có thể chọn. Công suất, điện áp và tổn thất nằm ngoài mô hình.</p>
