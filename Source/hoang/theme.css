@@ -1,0 +1,343 @@
+/* Giao diện CSS đồ thị và trang demo (Phú). Nạp SAU panel.css, không sửa panel.css.
+   Cần graph.mjs có các class bf-edge-line, bf-node-shape... Muốn bỏ giao diện này, bỏ dòng <link> của theme.css. */
+.bf-demo, .bf-panel {
+  --bf-line: #637783; --bf-ink: #203f49; --bf-path: #006b60; --bf-path-soft: #d5f2e8;
+  --bf-tree: #5b9a86; --bf-current: #995004; --bf-current-soft: #fff1da;
+  --bf-bad: #b3261e; --bf-bad-soft: #fde7e4;
+}
+
+/* ================= Đồ thị SVG =================
+   graph.mjs gắn lớp theo trạng thái và vẫn giữ thuộc tính màu làm giá trị dự phòng.
+   Các quy tắc dưới đây ghi đè các thuộc tính đó, nên chỉ cần sửa biến --bf-* ở trên để đổi giao diện. */
+.bf-graph .bf-edge-line { transition: stroke .25s, stroke-width .25s; stroke-linecap: round; }
+.bf-graph .bf-edge .bf-edge-line { stroke: var(--bf-line); }
+.bf-graph .bf-edge .bf-edge-arrow { fill: var(--bf-line); transition: fill .25s; }
+.bf-graph .bf-edge .bf-fee { fill: #fff; stroke: #a7b8bb; transition: fill .25s, stroke .25s; }
+.bf-graph .bf-edge .bf-fee-text { fill: var(--bf-line); font-variant-numeric: tabular-nums; }
+.bf-graph .bf-edge .bf-leader { stroke: var(--bf-line); stroke-dasharray: 3 3; }
+.bf-graph .bf-edge:hover .bf-edge-line { stroke-width: 3.4; }
+.bf-graph .bf-edge:hover .bf-fee { stroke: var(--bf-ink); }
+
+/* Cung thuộc cây tiền nhiệm: đường tạm thời tốt nhất tới từng trạm đang có nhãn. */
+.bf-graph .bf-tree .bf-edge-line { stroke: var(--bf-tree); stroke-width: 3; }
+.bf-graph .bf-tree .bf-edge-arrow { fill: var(--bf-tree); }
+.bf-graph .bf-tree .bf-fee { stroke: var(--bf-tree); }
+.bf-graph .bf-tree .bf-fee-text { fill: #2f6f5c; }
+
+/* Cung đang xét: nét đứt chạy theo chiều truyền tải. */
+.bf-graph .bf-current .bf-edge-line { stroke: var(--bf-current); stroke-width: 4; stroke-dasharray: 7 5; animation: bf-flow .7s linear infinite; }
+.bf-graph .bf-current .bf-edge-arrow { fill: var(--bf-current); }
+.bf-graph .bf-current .bf-fee { fill: var(--bf-current-soft); stroke: var(--bf-current); }
+.bf-graph .bf-current .bf-fee-text { fill: var(--bf-current); }
+
+/* Tuyến tối ưu: nét liền đậm có quầng sáng nhẹ. */
+.bf-graph .bf-path .bf-edge-line { stroke: var(--bf-path); stroke-width: 4.5; filter: drop-shadow(0 0 3px rgb(0 107 96 / .35)); }
+.bf-graph .bf-path .bf-edge-arrow { fill: var(--bf-path); }
+.bf-graph .bf-path .bf-fee { fill: var(--bf-path-soft); stroke: var(--bf-path); }
+.bf-graph .bf-path .bf-fee-text { fill: var(--bf-path); }
+
+/* Trạm */
+.bf-graph .bf-node { cursor: default; }
+.bf-graph .bf-node-shape { fill: #fff; stroke: var(--bf-ink); transition: fill .25s, stroke .25s, filter .25s; }
+.bf-graph .bf-node-text { fill: var(--bf-ink); pointer-events: none; }
+.bf-graph .bf-node:hover .bf-node-shape { filter: drop-shadow(0 2px 4px rgb(32 63 73 / .35)); }
+.bf-graph .bf-source .bf-node-shape { fill: var(--bf-ink); }
+.bf-graph .bf-source .bf-node-text { fill: #fff; }
+.bf-graph .bf-target .bf-node-shape { fill: var(--bf-path-soft); stroke: var(--bf-path); }
+.bf-graph .bf-target-ring { stroke: var(--bf-path); }
+.bf-graph .bf-role { fill: var(--bf-ink); letter-spacing: .02em; }
+
+/* Trạm vừa được đổi nhãn: vòng xung nhịp màu hổ phách. */
+.bf-graph .bf-active .bf-node-shape { stroke: var(--bf-current); fill: var(--bf-current-soft); }
+.bf-graph .bf-pulse { stroke: var(--bf-current); transform-box: fill-box; transform-origin: center; animation: bf-pulse 1.1s ease-out infinite; }
+
+/* Trạng thái cuối cùng của từng trạm sau khi kiểm tra chu trình âm. */
+.bf-graph .bf-unreachable { opacity: .62; }
+.bf-graph .bf-unreachable .bf-node-shape { stroke-dasharray: 4 3; }
+.bf-graph .bf-unbounded .bf-node-shape { fill: var(--bf-bad-soft); stroke: var(--bf-bad); }
+.bf-graph .bf-unbounded .bf-node-text { fill: var(--bf-bad); }
+
+/* Nhãn chi phí d[v] phía trên trạm */
+.bf-graph .bf-dist { fill: #fff; stroke: #a7b8bb; transition: fill .25s, stroke .25s; }
+.bf-graph .bf-dist-text { fill: var(--bf-ink); font-variant-numeric: tabular-nums; }
+.bf-graph .bf-active .bf-dist { fill: var(--bf-current); stroke: var(--bf-current); }
+.bf-graph .bf-active .bf-dist-text { fill: #fff; }
+.bf-graph .bf-unbounded .bf-dist { fill: var(--bf-bad); stroke: var(--bf-bad); }
+.bf-graph .bf-unbounded .bf-dist-text { fill: #fff; }
+.bf-graph .bf-unreachable .bf-dist { fill: #eef1f0; }
+.bf-graph .bf-unreachable .bf-dist-text { fill: var(--bf-muted); }
+
+@keyframes bf-flow { to { stroke-dashoffset: -12; } }
+@keyframes bf-pulse { from { opacity: .95; transform: scale(.72); } to { opacity: 0; transform: scale(1.18); } }
+@media (prefers-reduced-motion: reduce) {
+  .bf-graph .bf-current .bf-edge-line, .bf-graph .bf-pulse { animation: none; }
+  .bf-graph .bf-pulse { opacity: .8; }
+  .bf-graph * { transition: none !important; }
+}
+
+/* Chú giải bổ sung */
+.bf-key-tree { border-top: 3px solid var(--bf-tree); }
+.bf-key-badge { height: .85rem; border: 1.5px solid #a7b8bb; border-radius: 999px; background: #fff; }
+.bf-key-bad { height: .85rem; border: 1.5px solid var(--bf-bad); border-radius: 999px; background: var(--bf-bad); }
+
+/* Thanh tiến độ phát lại */
+.bf-bar { height: 6px; margin-bottom: .55rem; overflow: hidden; border-radius: 999px; background: #e3ebe4; }
+.bf-bar > span { display: block; height: 100%; width: calc(var(--bf-ratio, 0) * 100%); border-radius: inherit; background: linear-gradient(90deg, #3f9a7e, var(--bf-path)); transition: width .3s ease; }
+
+/* Thông báo của bước: viền màu theo kết quả nới lỏng */
+.bf-step-info p { padding-left: .7rem; border-left: 3px solid transparent; }
+.bf-step-info p[data-outcome="updated"] { border-left-color: var(--bf-path); color: var(--bf-text); }
+.bf-step-info p[data-outcome="unchanged"] { border-left-color: #b9c6bf; }
+.bf-step-info p[data-outcome="skipped"] { border-left-color: #d9b08c; }
+
+/* Vùng sơ đồ có thể nhận phím tắt */
+.bf-map-view:focus-visible { outline-offset: -3px; }
+.bf-graph { border-bottom: 1px solid var(--bf-border); }
+
+/* Bảng: trạm bị ảnh hưởng hoặc không tới được */
+#bf-table tbody tr[data-status="unbounded"] { background: var(--bf-bad-soft); color: var(--bf-bad); font-weight: 650; }
+#bf-table tbody tr[data-status="unreachable"] { color: var(--bf-muted); background: #f3f5f3; }
+
+/* ================= Bộ chỉnh sửa mạng và thẻ so sánh (demo) ================= */
+.bf-scenarios form#bf-price-form { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; }
+.bf-editor { margin: 0 0 1rem; border: 1px solid var(--bf-border); border-radius: 10px; background: var(--bf-paper); }
+.bf-editor > summary { padding: .75rem 1.2rem; font-weight: 650; cursor: pointer; color: var(--bf-forest); }
+.bf-editor[open] > summary { border-bottom: 1px solid var(--bf-border); }
+.bf-editor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; padding: 1rem 1.2rem .5rem; }
+.bf-edit-form { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; padding: .8rem; border: 1px dashed #b8cbb8; border-radius: 8px; }
+.bf-edit-form .bf-field { flex: 1 1 6rem; min-width: 0; }
+.bf-demo .bf-edit-form :is(input, select) { width: 100%; height: 2.45rem; padding: .35rem .65rem; border: 1px solid #a6b8ae; border-radius: 6px; font: inherit; font-size: .95rem; background: #fff; color: var(--bf-text); }
+.bf-demo .bf-edit-form button, .bf-demo .bf-scenarios button { min-height: 2.45rem; padding: .42rem .95rem; border: 1px solid #a6b8ae; border-radius: 6px; background: #fff; color: var(--bf-text); font: 650 .9rem/1.35 inherit; cursor: pointer; }
+.bf-demo .bf-edit-form button:enabled:hover { color: var(--bf-green); background: #eff5ee; border-color: var(--bf-green); }
+.bf-demo .bf-edit-form button:disabled { opacity: .54; cursor: default; }
+.bf-demo .bf-danger { color: var(--bf-bad); border-color: #e0aaa5; }
+.bf-demo .bf-edit-form button.bf-danger:enabled:hover { color: var(--bf-bad); background: var(--bf-bad-soft); border-color: var(--bf-bad); }
+.bf-edit-hint { flex: 1 1 100%; margin: 0; color: var(--bf-muted); font-size: .85rem; }
+.bf-edit-status { margin: 0; padding: .4rem 1.2rem .9rem; min-height: 1.6rem; font-size: .88rem; }
+.bf-edit-status[data-state="error"] { color: var(--bf-bad); font-weight: 650; }
+.bf-edit-status[data-state="ok"] { color: var(--bf-green); }
+.bf-compare { margin: 0 0 1rem; padding: .9rem 1.2rem 1rem; border: 1px solid var(--bf-border); border-left: 4px solid var(--bf-amber); border-radius: 10px; background: #fffaf0; }
+.bf-compare[hidden] { display: none; }
+.bf-compare h2 { margin: 0 0 .6rem; font-size: 1.02rem; font-weight: 690; }
+.bf-compare-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .8rem 1.5rem; align-items: start; }
+.bf-compare-grid > div { display: grid; gap: .15rem; }
+.bf-compare-grid strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.bf-compare-delta { align-self: center; font-weight: 650; }
+.bf-compare-delta[data-trend="up"] { color: var(--bf-bad); }
+.bf-compare-delta[data-trend="down"] { color: var(--bf-green); }
+
+/* ===== Giao diện navy-vàng ===== */
+/* Giao diện lộng lẫy cho bản mô phỏng Bellman–Ford. Nạp sau panel.css.
+   Muốn quay về giao diện cũ, bỏ dòng <link> của theme.css trong demo.html.
+   Đổi màu chủ đạo bằng các biến ở khối đầu tiên. */
+.bf-demo, .bf-panel {
+  --bf-navy: #12233f;
+  --bf-navy-deep: #0b1830;
+  --bf-gold: #c39a3e;
+  --bf-gold-light: #f0dc9c;
+  --bf-forest: var(--bf-navy);
+  --bf-green: #0f6b5c;
+  --bf-text: #172338;
+  --bf-muted: #55617a;
+  --bf-border: #cfd8e6;
+  --bf-amber: #b45309;
+  --bf-path: #0f6b5c;
+  --bf-path-soft: #d8f0e9;
+  --bf-current: #b45309;
+  --bf-current-soft: #fff0da;
+  --bf-serif: "Source Serif 4", "Noto Serif", Georgia, "Times New Roman", serif;
+  font-family: "Be Vietnam Pro", "Segoe UI", Arial, sans-serif;
+  font-size: .97rem;
+}
+.bf-demo { background: linear-gradient(#d9e2f0, #eef2f8 420px); }
+
+/* ---------- Đầu trang ---------- */
+.bf-demo-header { background: linear-gradient(90deg, #0b1830, #172e52 55%, #0b1830); border-bottom: 3px solid var(--bf-gold); box-shadow: 0 4px 18px rgb(11 24 48 / .35); }
+.bf-brand { font-family: var(--bf-serif); font-weight: 650; letter-spacing: .02em; }
+.bf-brand-mark { color: var(--bf-gold-light); filter: drop-shadow(0 0 6px rgb(240 220 156 / .55)); }
+.bf-demo-header nav button { border-radius: 4px; border: 1px solid rgb(240 220 156 / .45); color: var(--bf-gold-light); background: transparent; }
+.bf-demo-header nav button:hover { background: rgb(240 220 156 / .14); }
+
+/* ---------- Banner mở đầu ---------- */
+.bf-demo-intro {
+  position: relative; overflow: hidden; margin-bottom: 1.6rem; padding: clamp(1.6rem, 3.2vw, 2.7rem) clamp(1.4rem, 3.4vw, 3rem);
+  border: 1px solid rgb(240 220 156 / .45); border-radius: 12px;
+  background:
+    radial-gradient(circle at 88% 12%, rgb(96 160 255 / .38), transparent 46%),
+    radial-gradient(circle at 8% 110%, rgb(86 140 220 / .28), transparent 45%),
+    linear-gradient(rgb(240 220 156 / .06) 1px, transparent 1px) 0 0 / 34px 34px,
+    linear-gradient(90deg, rgb(240 220 156 / .06) 1px, transparent 1px) 0 0 / 34px 34px,
+    linear-gradient(135deg, #1a3560, #0b1830 70%);
+  box-shadow: 0 18px 40px rgb(11 24 48 / .30), inset 0 0 0 4px #0b1830, inset 0 0 0 5px rgb(240 220 156 / .30);
+}
+.bf-demo-intro > * { position: relative; }
+.bf-eyebrow { display: flex; align-items: center; gap: .8rem; margin: 0; color: var(--bf-gold-light); font-size: .95rem; font-weight: 600; letter-spacing: .02em; text-transform: none; }
+.bf-eyebrow::before { content: ""; width: 2.6rem; height: 2px; background: linear-gradient(90deg, var(--bf-gold), var(--bf-gold-light)); }
+.bf-demo-intro h1 { margin: .5rem 0 .7rem; color: #fff; font-family: var(--bf-serif); font-size: clamp(2.2rem, 4.8vw, 3.9rem); font-weight: 650; letter-spacing: -.02em; line-height: 1.08; text-shadow: 0 2px 18px rgb(0 0 0 / .45); }
+.bf-demo-intro p { max-width: 62ch; color: #c9d6ea; font-size: 1.04rem; }
+
+/* ---------- Thanh chọn và thẻ ---------- */
+.bf-card-heading h2, .bf-compare h2, .bf-demo dialog h2 { font-family: var(--bf-serif); font-weight: 650; letter-spacing: 0; color: var(--bf-navy); }
+.bf-scenarios { background: #fff; border: 1px solid var(--bf-border); border-left: 4px solid var(--bf-gold); border-radius: 8px; box-shadow: 0 6px 20px rgb(18 35 63 / .08); }
+.bf-toolbar, .bf-editor { background: #fff; border-color: var(--bf-border); border-radius: 8px; box-shadow: 0 6px 20px rgb(18 35 63 / .07); }
+.bf-map-card, .bf-table-card { border-color: var(--bf-border); border-top: 3px solid var(--bf-gold); border-radius: 8px; box-shadow: 0 10px 30px rgb(18 35 63 / .12); }
+.bf-map-card > .bf-card-heading { border-bottom-color: var(--bf-border); }
+.bf-editor > summary { color: var(--bf-navy); font-family: var(--bf-serif); font-size: 1.04rem; }
+.bf-edit-form { border-color: #bac7db; }
+.bf-panel select, .bf-scenarios :is(select, input), .bf-demo .bf-edit-form :is(input, select) { border-color: #a9b7cc; border-radius: 5px; }
+
+/* ---------- Nút ---------- */
+.bf-panel button, .bf-scenarios button, .bf-demo .bf-edit-form button { border-color: #a9b7cc; border-radius: 5px; color: var(--bf-navy); }
+.bf-panel :is(button, select):enabled:hover, .bf-scenarios :is(button, select):enabled:hover, .bf-demo .bf-edit-form button:enabled:hover { color: var(--bf-navy); border-color: var(--bf-navy); background: #edf2f9; }
+.bf-toolbar .bf-primary, .bf-toolbar .bf-primary:enabled:hover {
+  color: var(--bf-navy-deep); font-weight: 700; border: 1px solid #8f6d22;
+  background: linear-gradient(#f3e3a8, #c9a247 60%, #b58b2f); box-shadow: 0 2px 8px rgb(143 109 34 / .45), inset 0 1px 0 rgb(255 255 255 / .6);
+}
+.bf-toolbar .bf-primary:enabled:hover { filter: brightness(1.07); }
+.bf-primary::before { border-left-color: var(--bf-navy-deep); }
+.bf-playback #bf-first { background: #e7eef8; color: var(--bf-navy); border-color: #a9b7cc; }
+.bf-demo :focus-visible, .bf-panel :focus-visible { outline: 3px solid #d4a72c; outline-offset: 2px; }
+
+/* ---------- Sơ đồ: bảng điều khiển tối, nét phát sáng ---------- */
+.bf-graph {
+  --g-line: #8197bb; --g-tree: #6f9ce0; --g-path: #34d3a8; --g-cur: #f59e0b; --g-bad: #ff6b6b;
+  background-color: #0c1930;
+  background-image: radial-gradient(ellipse at 50% 40%, rgb(60 100 170 / .30), transparent 70%),
+    linear-gradient(rgb(240 220 156 / .07) 1px, transparent 1px), linear-gradient(90deg, rgb(240 220 156 / .07) 1px, transparent 1px);
+  background-size: 100% 100%, 28px 28px, 28px 28px;
+}
+.bf-graph .bf-edge .bf-edge-line, .bf-graph .bf-edge .bf-leader { stroke: var(--g-line); }
+.bf-graph .bf-edge .bf-edge-arrow { fill: var(--g-line); }
+.bf-graph .bf-edge .bf-fee { fill: #15294c; stroke: #3d5788; }
+.bf-graph .bf-edge .bf-fee-text { fill: #dbe6f7; font-weight: 700; }
+.bf-graph .bf-tree .bf-edge-line { stroke: var(--g-tree); filter: drop-shadow(0 0 3px rgb(111 156 224 / .6)); }
+.bf-graph .bf-tree .bf-edge-arrow { fill: var(--g-tree); }
+.bf-graph .bf-tree .bf-fee { fill: #12305a; stroke: var(--g-tree); }
+.bf-graph .bf-tree .bf-fee-text { fill: #bcd5fb; }
+.bf-graph .bf-current .bf-edge-line { stroke: var(--g-cur); filter: drop-shadow(0 0 6px rgb(245 158 11 / .85)); }
+.bf-graph .bf-current .bf-edge-arrow { fill: var(--g-cur); }
+.bf-graph .bf-current .bf-fee { fill: #3a2410; stroke: var(--g-cur); }
+.bf-graph .bf-current .bf-fee-text { fill: #fcd08a; }
+.bf-graph .bf-path .bf-edge-line { stroke: var(--g-path); stroke-width: 5; filter: drop-shadow(0 0 7px rgb(52 211 168 / .9)); }
+.bf-graph .bf-path .bf-edge-arrow { fill: var(--g-path); }
+.bf-graph .bf-path .bf-fee { fill: #0b3b34; stroke: var(--g-path); }
+.bf-graph .bf-path .bf-fee-text { fill: #8bf3d3; }
+
+.bf-graph .bf-node-shape { fill: #132a4f; stroke: #d9b45a; stroke-width: 2.5; }
+.bf-graph .bf-node:hover .bf-node-shape { filter: drop-shadow(0 0 8px rgb(217 180 90 / .8)); }
+.bf-graph .bf-node-text { fill: #f6e8b9; }
+.bf-graph .bf-role { fill: var(--bf-gold-light); font-family: var(--bf-serif); font-size: 14px; }
+.bf-graph .bf-source .bf-node-shape { fill: #e0bd5f; stroke: #fbeab0; filter: drop-shadow(0 0 9px rgb(240 220 156 / .65)); }
+.bf-graph .bf-source .bf-node-text { fill: var(--bf-navy-deep); }
+.bf-graph .bf-target .bf-node-shape { fill: #0b3b34; stroke: var(--g-path); filter: drop-shadow(0 0 9px rgb(52 211 168 / .6)); }
+.bf-graph .bf-target .bf-node-text { fill: #b6f5e3; }
+.bf-graph .bf-target-ring { stroke: var(--g-path); }
+.bf-graph .bf-active .bf-node-shape { fill: #3a2410; stroke: var(--g-cur); filter: drop-shadow(0 0 10px rgb(245 158 11 / .85)); }
+.bf-graph .bf-active .bf-node-text { fill: #fcd08a; }
+.bf-graph .bf-pulse { stroke: var(--g-cur); }
+.bf-graph .bf-unbounded .bf-node-shape { fill: #4a1414; stroke: var(--g-bad); filter: drop-shadow(0 0 8px rgb(255 107 107 / .7)); }
+.bf-graph .bf-unbounded .bf-node-text { fill: #ffb4b4; }
+.bf-graph .bf-unreachable { opacity: .5; }
+.bf-graph .bf-dist { fill: #0b1830; stroke: #5b73a0; }
+.bf-graph .bf-dist-text { fill: #dbe6f7; }
+.bf-graph .bf-active .bf-dist { fill: var(--g-cur); stroke: var(--g-cur); }
+.bf-graph .bf-active .bf-dist-text { fill: var(--bf-navy-deep); }
+.bf-graph .bf-unbounded .bf-dist { fill: #ef4444; stroke: #ef4444; }
+.bf-graph .bf-unbounded .bf-dist-text { fill: #fff; }
+.bf-graph .bf-unreachable .bf-dist { fill: #1b2a46; }
+.bf-graph .bf-unreachable .bf-dist-text { fill: #8197bb; }
+/* Ô màu trong chú giải phải trùng màu thật của nét trên sơ đồ tối */
+.bf-legend .bf-key { border-top-color: #8197bb; }
+.bf-legend .bf-key-current { border-top-color: #f59e0b; }
+.bf-legend .bf-key-path { border-top-color: #1fb894; }
+.bf-legend .bf-key-tree { border-top-color: #6f9ce0; }
+.bf-legend .bf-key-badge { background: #0b1830; border-color: #5b73a0; }
+.bf-legend { color: var(--bf-muted); border-top: 1px solid var(--bf-border); background: #f6f8fc; }
+
+/* ---------- Thẻ kết quả: điểm nhấn chính ---------- */
+.bf-result-card {
+  position: relative; border: 1px solid rgb(240 220 156 / .5); border-radius: 12px; overflow: hidden;
+  background: radial-gradient(circle at 100% 0, rgb(96 160 255 / .34), transparent 55%), linear-gradient(165deg, #1b3764 0%, var(--bf-navy-deep) 75%);
+  box-shadow: 0 16px 36px rgb(11 24 48 / .38), inset 0 0 0 4px #0b1830, inset 0 0 0 5px rgb(240 220 156 / .28);
+}
+.bf-result-card .bf-card-heading { border-bottom-color: rgb(240 220 156 / .4); }
+.bf-result-card h2 { color: #fff; }
+.bf-status, .bf-detail, .bf-unit { color: #c9d6ea; }
+.bf-cost { color: var(--bf-gold-light); font-family: var(--bf-serif); font-size: clamp(2.6rem, 4.6vw, 4rem); font-weight: 650; letter-spacing: -.025em; text-shadow: 0 0 22px rgb(240 220 156 / .5); }
+.bf-route { color: #fff; font-family: var(--bf-serif); font-size: 1.15rem; }
+
+/* ---------- Bảng, tiến độ, so sánh, hộp thoại ---------- */
+#bf-table thead th { background: #e5ecf6; color: var(--bf-navy); font-weight: 650; }
+#bf-table th, #bf-table td { border-bottom-color: #e1e7f0; }
+#bf-table tbody tr:nth-child(even):not([data-current]):not([data-status]) { background: #f6f9fd; }
+.bf-bar { background: #dbe3ef; }
+.bf-bar > span { background: linear-gradient(90deg, #c39a3e, #34d3a8); }
+.bf-compare { background: #fcf8ea; border-color: #e6d8a8; border-left-color: var(--bf-gold); border-radius: 8px; box-shadow: 0 6px 20px rgb(18 35 63 / .07); }
+.bf-compare-grid strong { font-family: var(--bf-serif); color: var(--bf-navy); }
+.bf-demo dialog { border-radius: 10px; border-top: 4px solid var(--bf-gold); }
+.bf-demo dialog::backdrop { background: rgb(11 24 48 / .65); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .bf-demo-intro { animation: bf-rise .6s ease-out both; }
+  @keyframes bf-rise { from { opacity: 0; transform: translateY(10px); } }
+}
+@media print {
+  .bf-demo { background: #fff; }
+  .bf-demo-intro, .bf-result-card { background: #fff; box-shadow: none; border: 1px solid #000; }
+  .bf-demo-intro *, .bf-result-card *, .bf-cost { color: #000 !important; text-shadow: none; }
+}
+
+/* ================= Cân đối bố cục =================
+   Mục tiêu: hai bên trái-phải đều có nội dung, khoảng cách dọc đều nhau, nút nằm sát ô nhập. */
+.bf-demo-intro { display: block; min-height: 15rem; padding: clamp(1.6rem, 2.6vw, 2.3rem) clamp(1.4rem, 3vw, 2.8rem); }
+.bf-demo-intro > * { max-width: min(34rem, 56%); }
+.bf-demo-intro h1 { font-size: clamp(2rem, 3.4vw, 3.1rem); }
+.bf-demo-intro::after {
+  content: ""; position: absolute; top: 50%; right: clamp(1rem, 4%, 3.2rem); width: min(40%, 28rem); aspect-ratio: 420 / 260;
+  transform: translateY(-50%); pointer-events: none; opacity: .95;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 420 260'%3E%3Cdefs%3E%3Cfilter id='g' x='-30%25' y='-30%25' width='160%25' height='160%25'%3E%3CfeGaussianBlur stdDeviation='4'/%3E%3C/filter%3E%3C/defs%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cg stroke='rgb(129,151,187)' stroke-opacity='.55' stroke-width='2'%3E%3Cpath d='M70 150 L290 84'/%3E%3Cpath d='M70 150 L180 214'/%3E%3Cpath d='M180 214 L368 166'/%3E%3C/g%3E%3Cg stroke='rgb(52,211,168)' stroke-width='9' opacity='.55' filter='url(%2523g)'%3E%3Cpath d='M70 150 L168 64 L290 84 L368 166'/%3E%3C/g%3E%3Cg stroke='rgb(52,211,168)' stroke-width='4.5'%3E%3Cpath d='M70 150 L168 64 L290 84 L368 166'/%3E%3C/g%3E%3C/g%3E%3Cg stroke='rgb(217,180,90)' stroke-width='3' fill='rgb(19,42,79)'%3E%3Ccircle cx='168' cy='64' r='17'/%3E%3Ccircle cx='290' cy='84' r='17'/%3E%3Ccircle cx='180' cy='214' r='17'/%3E%3Ccircle cx='368' cy='166' r='17' fill='rgb(11,59,52)' stroke='rgb(52,211,168)'/%3E%3Ccircle cx='368' cy='166' r='24' fill='none' stroke='rgb(52,211,168)' stroke-width='1.5'/%3E%3Crect x='52' y='132' width='36' height='36' rx='8' fill='rgb(224,189,95)' stroke='rgb(251,234,176)'/%3E%3C/g%3E%3Cg fill='rgb(240,220,156)' font-family='Georgia,serif' font-weight='700' font-size='15' text-anchor='middle'%3E%3Ctext x='70' y='155' fill='rgb(11,24,48)'%3ES%3C/text%3E%3Ctext x='168' y='69'%3EB%3C/text%3E%3Ctext x='290' y='89'%3EA%3C/text%3E%3Ctext x='180' y='219'%3EC%3C/text%3E%3Ctext x='368' y='171' fill='rgb(182,245,227)'%3ET%3C/text%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+}
+@media (max-width: 860px) {
+  .bf-demo-intro { min-height: 0; }
+  .bf-demo-intro > * { max-width: none; }
+  .bf-demo-intro::after { display: none; }
+}
+
+/* Nhịp dọc đều: mọi khối cách nhau cùng một khoảng */
+.bf-demo-intro, .bf-scenarios, .bf-toolbar, .bf-editor, .bf-compare { margin-top: 0; margin-bottom: 1.25rem; }
+.bf-scenario-description { margin: -.5rem 0 1.25rem; padding-left: .25rem; }
+
+/* Thanh điều khiển: trái và phải cân nhau, nút ngang hàng với ô nhập */
+.bf-scenarios { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem 2rem; padding: 1.1rem 1.4rem; }
+.bf-scenarios form#bf-price-form, .bf-scenarios #bf-price-form { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: .8rem; margin: 0; }
+.bf-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1rem 1.2rem; padding: 1.1rem 1.4rem; }
+.bf-toolbar .bf-primary { margin-left: auto; min-width: 11rem; }
+.bf-scenarios .bf-field, .bf-toolbar .bf-field { margin: 0; }
+.bf-scenarios :is(select, input), .bf-toolbar select { height: 2.6rem; }
+.bf-scenarios button, .bf-toolbar .bf-primary { height: 2.6rem; padding-block: 0; }
+.bf-scenarios .bf-field > span, .bf-toolbar .bf-field > span { display: block; margin-bottom: .3rem; line-height: 1.3; }
+
+/* Thanh chọn trạm: hai ô giãn đều, nút Tính tuyến nằm cuối */
+.bf-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 1rem 1.4rem; }
+.bf-toolbar select { width: 100%; }
+.bf-toolbar .bf-primary { margin-left: 0; }
+@media (max-width: 700px) {
+  .bf-toolbar { grid-template-columns: 1fr; }
+  .bf-toolbar .bf-primary { width: 100%; }
+  .bf-scenarios { flex-direction: column; align-items: stretch; }
+}
+
+/* Ô phí rộng vừa bằng nhãn để nút "Áp dụng phí" nằm sát ô nhập */
+.bf-scenarios #bf-price-form .bf-field { flex: 0 1 15rem; }
+.bf-scenarios #bf-price-form .bf-field :is(input, select) { width: 100%; }
+@media (max-width: 700px) {
+  .bf-scenarios #bf-price-form { width: 100%; padding: 0; justify-content: stretch; }
+  .bf-scenarios #bf-price-form .bf-field { flex: 1 1 8rem; }
+}
+
+/* Bản đầy đủ có ba ô trong form phí: giữ trên một hàng ở màn hình rộng */
+@media (min-width: 1000px) {
+  .bf-scenarios #bf-price-form { flex-wrap: nowrap; }
+  .bf-scenarios #bf-price-form .bf-field { flex: 1 1 11rem; min-width: 0; }
+  .bf-scenarios #bf-price-form button { flex: none; }
+}
