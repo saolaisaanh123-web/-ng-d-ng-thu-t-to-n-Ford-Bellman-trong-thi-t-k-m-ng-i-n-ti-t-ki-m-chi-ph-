@@ -166,3 +166,23 @@
 .bf-demo dialog h2 { margin: 0; }
 .bf-demo dialog li + li { margin-top: .45rem; }
 .bf-scenario-description { color: var(--bf-muted); font-size: .9rem; margin: -.35rem 0 .9rem; }
+
+/* Quản lý trạm và tuyến */
+.ed { margin-top: 1rem; padding: 1rem; background: var(--bf-paper); border: 1px solid var(--bf-border); border-radius: 12px; }
+.ed h2, .ed h3 { margin: 0; font-size: 1rem; }
+.ed-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.ed-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1.5rem; }
+.ed-grid > div { min-width: 0; }
+.ed form { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; margin: .6rem 0; }
+.ed form label { display: grid; gap: .25rem; font-size: .82rem; font-weight: 650; color: var(--bf-muted); }
+.ed :is(input:not([type=checkbox]), select, button) { font: inherit; min-height: 2.4rem; padding: .35rem .6rem; border: 1px solid var(--bf-border); border-radius: 7px; background: var(--bf-paper); color: var(--bf-text); max-width: 100%; }
+.ed input[type=number] { width: 9rem; }
+.ed button { cursor: pointer; }
+.ed button:disabled { opacity: .5; cursor: default; }
+.ed ul { list-style: none; padding: 0; margin: 0; }
+.ed li { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .3rem 0; border-bottom: 1px solid var(--bf-border); }
+.ed-scroll { overflow-x: auto; }
+.ed table { width: 100%; border-collapse: collapse; }
+.ed th, .ed td { text-align: left; padding: .3rem; border-bottom: 1px solid var(--bf-border); }
+#ed-message { min-height: 1.4em; margin: .4rem 0; color: var(--bf-green); }
+#ed-message[data-error=true] { color: #a32116; }

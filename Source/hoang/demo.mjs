@@ -1,7 +1,5 @@
 const host = document.querySelector("#bf-host");
 const scenario = document.querySelector("#bf-scenario");
-const price = document.querySelector("#bf-edge-cost");
-const priceForm = document.querySelector("#bf-price-form");
 const description = document.querySelector("#bf-scenario-description");
 const help = document.querySelector("#bf-help");
 document.querySelector("#bf-help-open").addEventListener("click", () => help.showModal());
@@ -44,10 +42,10 @@ async function loadSample() {
 }
 
 async function start() {
-  const modules = Promise.all([import("./panel.mjs"), import("./bellmanFord.mjs")]).catch(() => {
+  const modules = Promise.all([import("./panel.mjs"), import("./bellmanFord.mjs"), import("./editor.mjs")]).catch(() => {
     throw new Error("Không tải được mô-đun mô phỏng. Hãy kiểm tra các tệp .mjs và mở demo.html bằng Live Server.");
   });
-  const [html, sample, [{ mountPanel }, { validateGraph }]] = await Promise.all([
+  const [html, sample, [{ mountPanel }, { validateGraph }, { mountEditor }]] = await Promise.all([
     getResource("./panel.html").then(response => response.text()),
     loadSample(),
     modules
@@ -57,37 +55,21 @@ async function start() {
     const { field, message } = validation.issues[0];
     throw new Error(`sampleGraph.json, ${field}: ${message}`);
   }
-  // Các nút đổi phí của bản thử luôn thao tác trên cung B → A của mạng mẫu.
-  if (!sample.edges.some(edge => edge.id === "e2" && edge.from === "B" && edge.to === "A")) {
-    throw new Error("Mạng mẫu cần có cung e2 từ B đến A để thử các biểu phí.");
-  }
   host.innerHTML = html;
-  let graph = makeScenario(sample, "base");
+  const graph = makeScenario(sample, "base");
   const panel = mountPanel(host, graph);
-
-  function showScenario() {
-    const e2 = graph.edges.find(edge => edge.id === "e2");
-    price.value = e2.cost;
-    if (graph.costModel === "net") price.removeAttribute("min");
-    else price.min = "0";
-    description.textContent = explanations[scenario.value];
-  }
-  showScenario();
-  price.disabled = scenario.disabled = document.querySelector("#bf-apply").disabled = false;
-  scenario.addEventListener("change", () => {
-    graph = makeScenario(sample, scenario.value);
-    panel.setGraph(graph);
-    showScenario();
-  });
-  priceForm.addEventListener("submit", event => {
-    event.preventDefault();
-    if (!priceForm.reportValidity()) return;
-    const cost = price.valueAsNumber;
-    const updated = { ...graph, edges: graph.edges.map(edge => edge.id === "e2" ? { ...edge, cost } : edge) };
-    panel.setGraph(updated);
-    graph = updated;
+  description.textContent = explanations.base;
+  const editor = mountEditor(document.querySelector("#bf-editor"), graph, next => {
+    panel.setGraph(next);
     scenario.value = "custom";
-    description.textContent = `Đã đặt phí B → A bằng ${cost} nghìn đồng/MWh. Chọn Tính tuyến để cập nhật kết quả.`;
+    description.textContent = "Mạng đã thay đổi. Chọn Tính tuyến để cập nhật kết quả.";
+  });
+  scenario.disabled = false;
+  scenario.addEventListener("change", () => {
+    const name = scenario.value;
+    editor.load(makeScenario(sample, name));
+    scenario.value = name;
+    description.textContent = explanations[name];
   });
 }
 
