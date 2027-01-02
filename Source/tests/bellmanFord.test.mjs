@@ -17,10 +17,22 @@ function demo() {
   return JSON.parse(readFileSync(new URL('../data/sampleGraph.json', import.meta.url), 'utf8'));
 }
 
+function assertCostEqual(actual, expected) {
+  if (Number.isInteger(expected) || !Number.isFinite(expected)) {
+    assert.equal(actual, expected);
+  } else {
+    assert.ok(Math.abs(actual - expected) < 1e-9, `Expected ${actual} ≈ ${expected}`);
+  }
+}
+
 function finite(result, target, nodeIds, edgeIds, totalCost) {
   assert.equal(result.status.get(target), 'finite');
-  assert.equal(result.distances.get(target), totalCost);
-  assert.deepEqual(reconstructPath(result, target), { status: 'finite', nodeIds, edgeIds, totalCost });
+  assertCostEqual(result.distances.get(target), totalCost);
+  const path = reconstructPath(result, target);
+  assert.equal(path.status, 'finite');
+  assert.deepEqual(path.nodeIds, nodeIds);
+  assert.deepEqual(path.edgeIds, edgeIds);
+  assertCostEqual(path.totalCost, totalCost);
 }
 
 function noRoute(result, target, status) {
@@ -229,12 +241,16 @@ test('15 · Phát và tua ngược lịch sử khôi phục đủ nhãn và ti�
   assert.deepEqual(graph, original);
 });
 
-test('16 · Hai chi phí hữu hạn cộng thành giá trị vượt miền Number', () => {
-  const graph = network(['S', 'A', 'T'], [['S', 'A', Number.MAX_VALUE], ['A', 'T', Number.MAX_VALUE]]);
-  assert.throws(() => runBellmanFord(graph, 'S'), { code: 'COST_OUT_OF_RANGE' });
+test('16 · Trọng số vượt ngưỡng 1e9 bị từ chối ở đầu vào với thông báo rõ', () => {
+  const graph = network(['S', 'A', 'T'], [['S', 'A', Number.MAX_VALUE], ['A', 'T', 1]]);
+  const check = validateGraph(graph);
+  assert.equal(check.ok, false);
+  assert.equal(check.issues[0].code, 'INVALID_COST');
+  assert.ok(check.issues[0].message.includes('1e9'));
+  assert.throws(() => runBellmanFord(graph, 'S'), { code: 'INVALID_GRAPH', message: /1e9/ });
 });
 
-test('17 · Phí thập phân đồng hạng và chu trình tổng đúng bằng 0', () => {
+test('17 · Phí thập phân đồng hạng, chu trình tổng 0 và chu trình âm vượt 1e-9', () => {
   const ties = network(['S', 'A', 'T'], [['S', 'A', 0.1], ['A', 'T', 0.2], ['S', 'T', 0.3]]);
   const result = runBellmanFord(ties, 'S');
   finite(result, 'T', ['S', 'A', 'T'], ['e1', 'e2'], 0.3);
@@ -244,15 +260,17 @@ test('17 · Phí thập phân đồng hạng và chu trình tổng đúng bằng
   const balanced = runBellmanFord(net, 'S');
   assert.equal(balanced.negativeCycle, false);
   finite(balanced, 'C', ['S', 'A', 'B', 'C'], ['e1', 'e2', 'e3'], -0.3);
-  net.edges[3].cost = 0.2999999999999999;
-  noRoute(runBellmanFord(net, 'S'), 'C', 'unbounded');
+  net.edges[3].cost = 0.299999;
+  const neg = runBellmanFord(net, 'S');
+  assert.equal(neg.negativeCycle, true);
+  noRoute(neg, 'C', 'unbounded');
 });
 
-test('18 · Cảnh báo khi một khoản phí khác 0 bị mất trong tổng', () => {
-  const graph = network(['S', 'A'], [['S', 'A', 1e20], ['A', 'A', -1]], 'net');
-  assert.throws(() => runBellmanFord(graph, 'S'), { code: 'COST_OUT_OF_RANGE' });
-  const precise = network(['S', 'A', 'T'], [['S', 'A', 1e20], ['A', 'T', 1e20]]);
-  finite(runBellmanFord(precise, 'S'), 'T', ['S', 'A', 'T'], ['e1', 'e2'], 2e20);
+test('18 · Từ chối trọng số vượt 1e9 và cộng đúng ở biên 1e9', () => {
+  const tooLarge = network(['S', 'A'], [['S', 'A', 1e20], ['A', 'A', -1]], 'net');
+  assert.throws(() => runBellmanFord(tooLarge, 'S'), { code: 'INVALID_GRAPH', message: /1e9/ });
+  const atBound = network(['S', 'A', 'T'], [['S', 'A', 1e9], ['A', 'T', 1e9]]);
+  finite(runBellmanFord(atBound, 'S'), 'T', ['S', 'A', 'T'], ['e1', 'e2'], 2e9);
 });
 
 test('19 · Đổi phí nhiều lần và đảo thứ tự cung vẫn cho đúng chi phí', () => {
@@ -275,3 +293,69 @@ test('20 · Phát hiện đầu vào truy vết sai và chuỗi tiền nhiệm b
   result.predecessors.set('T', { nodeId: 'T', edgeId: 'e3' });
   assert.throws(() => reconstructPath(result, 'T'), { code: 'INVALID_RESULT' });
 });
+
+test('21 · Lượt kiểm tra thứ V ghi nhận cung còn giảm nhãn mà không đổi kết quả cuối', () => {
+  const graph = network(['S', 'A', 'B', 'T', 'C'], [
+    ['S', 'A', 1], ['A', 'B', -3], ['B', 'A', 1], ['B', 'T', 4], ['S', 'C', 7]
+  ], 'net');
+  const withTrace = runBellmanFord(graph, 'S', { trace: true });
+  const withoutTrace = runBellmanFord(graph, 'S', { trace: false });
+
+  // Kết quả cuối cùng giữa trace: true và trace: false phải giống hệt nhau
+  assert.deepEqual(withTrace.distances, withoutTrace.distances);
+  assert.deepEqual(withTrace.predecessors, withoutTrace.predecessors);
+  assert.deepEqual(withTrace.status, withoutTrace.status);
+  assert.deepEqual(withTrace.affectedNodes, withoutTrace.affectedNodes);
+  assert.equal(withTrace.passes, 4);
+
+  const checkSteps = withTrace.steps.filter(step => step.pass === graph.nodes.length);
+  assert.ok(checkSteps.length > 0);
+  for (const step of checkSteps) {
+    assert.equal(step.outcome, 'negative-cycle');
+    assert.equal(step.newDistance, step.oldDistance);
+    assert.deepEqual(step.newPredecessor, step.oldPredecessor);
+    assert.ok(step.message.includes('không nhất thiết nằm trên chu trình âm'));
+  }
+
+  // Đồ thị dừng sớm không có bước kiểm tra lượt V
+  const early = runBellmanFord(demo(), 'S', { trace: true });
+  assert.equal(early.steps.some(step => step.outcome === 'negative-cycle'), false);
+});
+
+test('22 · Cộng số thực 100 + 1/3 không bị từ chối', () => {
+  const graph = network(['S', 'A', 'T'], [['S', 'A', 100], ['A', 'T', 1 / 3]]);
+  const result = runBellmanFord(graph, 'S');
+  assert.equal(result.negativeCycle, false);
+  finite(result, 'T', ['S', 'A', 'T'], ['e1', 'e2'], 100 + 1 / 3);
+});
+
+test('23 · Chu trình tổng 0.1 + 0.2 - 0.3 không bị báo chu trình âm', () => {
+  const graph = network(['S', 'A', 'B', 'C'], [
+    ['S', 'A', 0], ['A', 'B', 0.1], ['B', 'C', 0.2], ['C', 'A', -0.3]
+  ], 'net');
+  const result = runBellmanFord(graph, 'S');
+  assert.equal(result.negativeCycle, false);
+  assert.equal(result.affectedNodes.size, 0);
+  finite(result, 'C', ['S', 'A', 'B', 'C'], ['e1', 'e2', 'e3'], 0.3);
+});
+
+test('24 · Chu trình âm thực sự được phát hiện chính xác', () => {
+  const graph = network(['S', 'A', 'B', 'C'], [
+    ['S', 'A', 0], ['A', 'B', 0.1], ['B', 'C', 0.2], ['C', 'A', -0.35]
+  ], 'net');
+  const result = runBellmanFord(graph, 'S');
+  assert.equal(result.negativeCycle, true);
+  assert.deepEqual(result.affectedNodes, new Set(['A', 'B', 'C']));
+  for (const id of ['A', 'B', 'C']) noRoute(result, id, 'unbounded');
+});
+
+test('25 · Trọng số -1e308 bị từ chối ở đầu vào với thông báo rõ', () => {
+  const graph = network(['S', 'A'], [['S', 'A', -1e308]], 'net');
+  const check = validateGraph(graph);
+  assert.equal(check.ok, false);
+  assert.equal(check.issues[0].code, 'INVALID_COST');
+  assert.ok(check.issues[0].message.includes('1e9'));
+  assert.throws(() => runBellmanFord(graph, 'S'), { code: 'INVALID_GRAPH', message: /1e9/ });
+});
+
+

@@ -15,6 +15,9 @@ const explanations = {
 function makeScenario(sample, name) {
   const graph = structuredClone(sample);
   const link = graph.edges.find(edge => edge.id === "e2");
+  if (!link || link.from !== "B" || link.to !== "A") {
+    throw new Error("Dữ liệu mẫu thiếu cung e2 đúng chiều B → A nên không thể tạo kịch bản minh họa.");
+  }
   if (name === "raised") link.cost = 5;
   if (name === "isolated") graph.edges = graph.edges.filter(edge => edge.to !== "T");
   if (name === "rebate" || name === "cycle") {

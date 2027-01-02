@@ -223,11 +223,20 @@ test('Đối chiếu vét cạn · 150 đồ thị ngẫu nhiên nhỏ (có hư�
     for (const id of nodeIds) {
       const exp = expected.get(id);
       assert.equal(resultTraceFalse.status.get(id), exp.status, `sample ${t} node ${id} status`);
-      assert.equal(resultTraceFalse.distances.get(id), exp.distance, `sample ${t} node ${id} dist`);
+      const actualDist = resultTraceFalse.distances.get(id);
+      if (Number.isInteger(exp.distance) || !Number.isFinite(exp.distance)) {
+        assert.equal(actualDist, exp.distance, `sample ${t} node ${id} dist`);
+      } else {
+        assert.ok(Math.abs(actualDist - exp.distance) < 1e-9, `sample ${t} node ${id} dist: ${actualDist} vs ${exp.distance}`);
+      }
       const path = reconstructPath(resultTraceFalse, id);
       assert.equal(path.status, exp.status);
       if (exp.status === 'finite') {
-        assert.equal(path.totalCost, exp.distance);
+        if (Number.isInteger(exp.distance)) {
+          assert.equal(path.totalCost, exp.distance);
+        } else {
+          assert.ok(Math.abs(path.totalCost - exp.distance) < 1e-9);
+        }
       } else {
         assert.equal(path.totalCost, null);
         assert.deepEqual(path.nodeIds, []);

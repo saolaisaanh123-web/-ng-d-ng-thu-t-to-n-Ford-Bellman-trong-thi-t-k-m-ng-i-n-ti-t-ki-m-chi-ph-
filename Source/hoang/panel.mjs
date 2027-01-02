@@ -188,14 +188,24 @@ export function mountPanel(root, initialGraph) {
       message.textContent = errorText;
       return;
     }
+    const currentDistances = finished ? result.distances : distances;
+    const currentPredecessors = finished ? result.predecessors : predecessors;
+    const labels = new Map();
+    for (const [id, dist] of currentDistances) {
+      labels.set(id, formatCost(dist));
+    }
     q("counts").textContent = graph.nodes.length + " trạm · " + graph.edges.length + " cung";
     drawGraph(q("graph"), graph, {
-      sourceId: source.value, targetId: target.value,
-      currentEdgeId: step?.edgeId, pathEdgeIds: path?.edgeIds ?? []
+      sourceId: source.value,
+      targetId: target.value,
+      currentEdgeId: step?.edgeId,
+      pathEdgeIds: path?.edgeIds ?? [],
+      labels,
+      statuses: finished ? result.status : undefined,
+      activeNodeId: step?.to
     });
     if (refreshTable) {
-      updateRows(rows, finished ? result.distances : distances,
-        finished ? result.predecessors : predecessors, step?.to);
+      updateRows(rows, currentDistances, currentPredecessors, step?.to);
     }
     if (errorText) {
       progress.textContent = "Lỗi tính toán";
@@ -209,7 +219,10 @@ export function mountPanel(root, initialGraph) {
         ? "Có chu trình âm tới được từ nguồn. Trạm chịu ảnh hưởng: " + [...result.affectedNodes].join(", ") + ". " + summary
         : "Đã kiểm tra chu trình âm. Có thể đổi trạm đích để xem kết quả từ cùng nguồn. " + summary;
     } else if (step) {
-      progress.textContent = "Lượt " + step.pass + " · Bước " + cursor + "/" + result.steps.length
+      const passLabel = step.outcome === "negative-cycle"
+        ? "Kiểm tra chu trình âm (Lượt " + step.pass + ")"
+        : "Lượt " + step.pass;
+      progress.textContent = passLabel + " · Bước " + cursor + "/" + result.steps.length
         + " · " + step.edgeId + " (" + step.from + " → " + step.to + ")";
       message.textContent = step.message;
     } else {

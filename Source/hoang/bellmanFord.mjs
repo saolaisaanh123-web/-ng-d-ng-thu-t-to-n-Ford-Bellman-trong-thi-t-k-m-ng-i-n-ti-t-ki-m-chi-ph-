@@ -1,3 +1,6 @@
+const MAX_EDGE_COST = 1e9;
+const EPS = 1e-9;
+
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -55,8 +58,8 @@ export function validateGraph(graph) {
           issues.push({ code: "UNKNOWN_ENDPOINT", field: `${field}.${end}`, message: "Đầu mút phải là ID của một trạm trong mạng." });
         }
       }
-      if (!Number.isFinite(edge.cost)) {
-        issues.push({ code: "INVALID_COST", field: `${field}.cost`, message: "Chi phí phải là một số hữu hạn." });
+      if (!Number.isFinite(edge.cost) || Math.abs(edge.cost) > MAX_EDGE_COST) {
+        issues.push({ code: "INVALID_COST", field: `${field}.cost`, message: "Chi phí phải là một số hữu hạn có trị tuyệt đối không vượt quá 1e9." });
       } else if (edge.cost < 0 && costModel === "operating") {
         issues.push({ code: "NEGATIVE_OPERATING_COST", field: `${field}.cost`, message: "Phí truyền tải phải không âm. Chỉ dùng phí âm trong mô hình ưu đãi giả định net." });
       }
@@ -69,46 +72,9 @@ function failure(code, message) {
   return Object.assign(new Error(message), { code });
 }
 
-// Giá trị thập phân của một phí = units × 10^exponent.
-// Ví dụ 0.12 thành 12 × 10^-2; cách tách này cũng đọc được ký pháp 1e-7.
-function decimalParts(value) {
-  const [mantissa, power = '0'] = String(value).split('e');
-  const [whole, fraction = ''] = mantissa.split('.');
-  return { units: BigInt(whole + fraction), exponent: Number(power) - fraction.length };
-}
-
-function unitsAt(parts, exponent) {
-  return parts.units * 10n ** BigInt(parts.exponent - exponent);
-}
-
-function addCostIndexed(distance, cost, edgeIdx, cacheDist, cacheSum) {
-  if (cost === 0) return distance === 0 ? 0 : distance;
-  if (distance === 0) return cost === 0 ? 0 : cost;
+function addCost(distance, cost) {
   const sum = distance + cost;
-  if (Number.isSafeInteger(distance) && Number.isSafeInteger(cost) && Number.isSafeInteger(sum)) {
-    return sum === 0 ? 0 : sum;
-  }
-
-  // Chi phí cung cố định trong một lần chạy. Dùng lại tổng nếu nhãn đầu cung chưa đổi.
-  if (cacheDist[edgeIdx] === distance) return cacheSum[edgeIdx];
-
-  // Cộng theo cùng đơn vị thập phân để một vòng có tổng phí 0 không bị làm tròn thành vòng âm.
-  const left = decimalParts(distance);
-  const right = decimalParts(cost);
-  const exponent = Math.min(left.exponent, right.exponent);
-  const units = unitsAt(left, exponent) + unitsAt(right, exponent);
-  const rounded = Number(units + 'e' + exponent);
-  if (Number.isFinite(rounded)) {
-    const stored = decimalParts(rounded);
-    const common = Math.min(exponent, stored.exponent);
-    if (unitsAt({ units, exponent }, common) === unitsAt(stored, common)) {
-      const normalized = rounded === 0 ? 0 : rounded;
-      cacheDist[edgeIdx] = distance;
-      cacheSum[edgeIdx] = normalized;
-      return normalized;
-    }
-  }
-  throw failure("COST_OUT_OF_RANGE", "Tổng phí nằm ngoài phạm vi hoặc độ chính xác của kiểu Number.");
+  return sum === 0 ? 0 : sum;
 }
 
 function describeStep(edge, start, oldDistance, candidate, outcome) {
@@ -125,7 +91,7 @@ function describeStep(edge, start, oldDistance, candidate, outcome) {
 
 // Sau V−1 lượt, các đầu nhận còn giảm được là hạt giống.
 // Mọi đỉnh đi tiếp được từ một hạt giống cũng có chi phí không có cận dưới.
-function findAffectedNodesIndexed(nodeCount, edgeCount, fromIdx, toIdx, edgeCosts, dist, cacheDist, cacheSum) {
+function findAffectedNodesIndexed(nodeCount, edgeCount, fromIdx, toIdx, edgeCosts, dist) {
   const degree = new Int32Array(nodeCount);
   const affected = new Uint8Array(nodeCount);
   const queue = new Int32Array(nodeCount);
@@ -136,7 +102,7 @@ function findAffectedNodesIndexed(nodeCount, edgeCount, fromIdx, toIdx, edgeCost
     const v = toIdx[e];
     degree[u]++;
     const start = dist[u];
-    if (start !== Infinity && addCostIndexed(start, edgeCosts[e], e, cacheDist, cacheSum) < dist[v]) {
+    if (start !== Infinity && addCost(start, edgeCosts[e]) < dist[v] - EPS) {
       if (!affected[v]) {
         affected[v] = 1;
         queue[tail++] = v;
@@ -215,10 +181,6 @@ export function runBellmanFord(graph, sourceId, { trace = true } = {}) {
   const predEdge = new Int32Array(nodeCount);
   predEdge.fill(-1);
 
-  const cacheDist = new Float64Array(edgeCount);
-  cacheDist.fill(NaN);
-  const cacheSum = new Float64Array(edgeCount);
-
   const steps = [];
   const startedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
   let passes = 0;
@@ -238,8 +200,8 @@ export function runBellmanFord(graph, sourceId, { trace = true } = {}) {
           continue;
         }
         const v = toIdx[e];
-        const candidate = addCostIndexed(start, edgeCosts[e], e, cacheDist, cacheSum);
-        if (candidate < dist[v]) {
+        const candidate = addCost(start, edgeCosts[e]);
+        if (candidate < dist[v] - EPS) {
           dist[v] = candidate;
           predEdge[v] = e;
           changed = true;
@@ -264,9 +226,9 @@ export function runBellmanFord(graph, sourceId, { trace = true } = {}) {
         let outcome = "skipped";
         let candidate = Infinity;
         if (start !== Infinity) {
-          candidate = addCostIndexed(start, edgeCosts[e], e, cacheDist, cacheSum);
+          candidate = addCost(start, edgeCosts[e]);
           outcome = "unchanged";
-          if (candidate < oldDistance) {
+          if (candidate < oldDistance - EPS) {
             dist[v] = candidate;
             predEdge[v] = e;
             predObjs[v] = { nodeId: edge.from, edgeId: edge.id };
@@ -291,8 +253,37 @@ export function runBellmanFord(graph, sourceId, { trace = true } = {}) {
 
   // Một lượt trọn vẹn không giảm nhãn nào đã chứng minh không còn cung cải thiện.
   const cycleCheck = changed
-    ? findAffectedNodesIndexed(nodeCount, edgeCount, fromIdx, toIdx, edgeCosts, dist, cacheDist, cacheSum)
+    ? findAffectedNodesIndexed(nodeCount, edgeCount, fromIdx, toIdx, edgeCosts, dist)
     : { affected: null, affectedCount: 0, negativeCycleCheckEdges: 0, propagationEdgesScanned: 0 };
+
+  if (trace && changed && cycleCheck.affectedCount > 0) {
+    // Lượt kiểm tra thứ V: chỉ ghi lại các cung còn giảm được nhãn để mô phỏng,
+    // không cập nhật dist/predEdge và không đổi kết quả cuối.
+    for (let e = 0; e < edgeCount; e++) {
+      const start = dist[fromIdx[e]];
+      if (start === Infinity) continue;
+      const v = toIdx[e];
+      const oldDistance = dist[v];
+      const candidate = addCost(start, edgeCosts[e]);
+      if (candidate < oldDistance - EPS) {
+        const edge = graph.edges[e];
+        const pe = predEdge[v];
+        const currentPred = pe === -1 ? null : { nodeId: graph.edges[pe].from, edgeId: graph.edges[pe].id };
+        steps.push({
+          pass: nodeCount,
+          edgeId: edge.id,
+          from: edge.from,
+          to: edge.to,
+          outcome: "negative-cycle",
+          oldDistance,
+          newDistance: oldDistance,
+          oldPredecessor: currentPred,
+          newPredecessor: currentPred,
+          message: `Lượt kiểm tra thứ ${nodeCount}: ${start} + (${edge.cost}) = ${candidate} < ${oldDistance}. Cung ${edge.from} → ${edge.to} vẫn giảm được nhãn sau ${nodeCount - 1} lượt (dấu hiệu có chu trình âm tới được từ nguồn ảnh hưởng đến ${edge.to}; cung này không nhất thiết nằm trên chu trình âm).`
+        });
+      }
+    }
+  }
 
   const distances = new Map();
   const predecessors = new Map();

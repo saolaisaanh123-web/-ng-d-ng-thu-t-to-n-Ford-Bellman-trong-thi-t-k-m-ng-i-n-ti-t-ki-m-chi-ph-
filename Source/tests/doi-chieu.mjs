@@ -39,10 +39,19 @@ for (let sample = 0; sample < 500; sample++) {
         row[k] < 0 && costs[from][k] !== Infinity && row[to] !== Infinity);
       const expected = unbounded ? -Infinity : costs[from][to] / 10;
       const path = reconstructPath(result, target.id);
-      assert.equal(result.distances.get(target.id), expected);
+      const actualDist = result.distances.get(target.id);
+      if (Number.isInteger(expected) || !Number.isFinite(expected)) {
+        assert.equal(actualDist, expected);
+      } else {
+        assert.ok(Math.abs(actualDist - expected) < 1e-9, `Expected ${actualDist} ≈ ${expected}`);
+      }
       if (Number.isFinite(expected)) {
         assert.equal(path.status, "finite");
-        assert.equal(path.totalCost, expected);
+        if (Number.isInteger(expected)) {
+          assert.equal(path.totalCost, expected);
+        } else {
+          assert.ok(Math.abs(path.totalCost - expected) < 1e-9, `Expected ${path.totalCost} ≈ ${expected}`);
+        }
         assert.equal(path.nodeIds.length, path.edgeIds.length + 1);
         assert.equal(path.nodeIds[0], source.id);
         assert.equal(path.nodeIds.at(-1), target.id);
