@@ -1,9 +1,9 @@
 # Kiểm chứng Bellman–Ford và số liệu thực nghiệm
 
-**Trên Node.js v24.22.3, 16/16 ca ban đầu đạt trước khi sửa; 20/20 ca đạt sau khi bổ sung bốn ca hồi quy.** Bộ kiểm thử nhập trực tiếp ba hàm của mô-đun thuật toán và đọc cùng tệp JSON dùng cho panel. Chạy lại từ thư mục gốc của repo:
+**Bộ kiểm thử hiện có 27 ca trong `Source/tests/bellmanFord.test.mjs` (tổng 36 ca khi chạy cùng `editor.test.mjs` và `hoang-extended.test.mjs`).** Bộ kiểm thử nhập trực tiếp ba hàm của mô-đun thuật toán và đọc cùng tệp JSON dùng cho panel. Chạy lại từ thư mục gốc của repo:
 
 ```sh
-node --test Source/tests/bellmanFord.test.mjs
+node --test Source/tests/bellmanFord.test.mjs Source/tests/editor.test.mjs Source/tests/hoang-extended.test.mjs
 ```
 
 ## 1. Đối chứng độc lập cho ví dụ thuyết trình
@@ -39,15 +39,22 @@ Trong bảng, `S→T(3)` là một cung hướng từ S đến T, chi phí 3. Tr
 | 13 · Hiệu năng | Chuỗi n0 → … → n499, mọi cung phí 1. Đưa 499 cung vào theo thứ tự ngược. Tắt trace | Nhãn ni bằng i, đường đến n499 gồm 499 cung | Đúng đủ 500 nhãn và 499 mã cung theo thứ tự đi, 499 lượt quét, 0 bản ghi lịch sử | Đạt |
 | 14 · Nguồn nằm trên chu trình âm | S→S(−1), S→T(3), chế độ net | Đi vòng tại S làm giảm phí tùy ý, kể cả khi tra S | Cả S và T trả unbounded, tổng null | Đạt |
 | 15 · Phát và tua | Mạng mẫu thêm X không tới được cùng cung X→S(1). Áp giá trị mới cho từng bước rồi dùng giá trị cũ theo chiều ngược | Đủ ba trạng thái updated/unchanged/skipped. Khi kết thúc khớp kết quả lõi. Tua ngược khôi phục nhãn lẫn tiền nhiệm | So sánh từng bước đúng lượt, cung, đầu mút, nhãn và tiền nhiệm. Hai Map khớp ở cả hai đầu. Dữ liệu đồ thị gốc còn nguyên | Đạt |
-| 16 · Tràn số | S→A và A→T đều có phí Number.MAX_VALUE | Hai số riêng lẻ hữu hạn, phép cộng vượt giới hạn biểu diễn | Ném COST_OUT_OF_RANGE | Đạt |
+| 16 · Vượt ngưỡng `1e6` | S→A có phí `Number.MAX_VALUE`, A→T có phí 1 | Trọng số vượt giới hạn `\|cost\| ≤ 1e6` bị từ chối ở đầu vào | `validateGraph` trả `INVALID_COST`, `runBellmanFord` ném `INVALID_GRAPH` (thông báo nêu `1e6`) | Đạt |
 
 
-| Ca hồi quy | Đầu vào | Kết quả kỳ vọng | Kết quả thực chạy | Kết luận |
+| Ca hồi quy & mở rộng | Đầu vào | Kết quả kỳ vọng | Kết quả thực chạy | Kết luận |
 |---|---|---|---|---|
-| 17 · Phí thập phân | S→A(0,1), A→T(0,2), S→T(0,3). Ở mạng khác, chu trình có phí −0,1, −0,2, +0,3. | Hai tuyến đến T đồng giá. Tổng chu trình bằng 0. | Giữ tuyến qua A với phí 0,3. Chu trình tổng 0 cho nhãn hữu hạn; giảm cung cuối xuống 0,2999999999999999 thì đích trở thành unbounded. | Đạt |
-| 18 · Khoản ưu đãi quá nhỏ so với nhãn | S→A(10²⁰), A→A(−1) ở chế độ net. Mạng đối chiếu cộng hai phí 10²⁰. | Báo lỗi nếu tổng chính xác không lưu được vào Number. Vẫn chấp nhận tổng lớn có thể lưu chính xác theo quy ước thập phân. | Trường hợp đầu ném COST_OUT_OF_RANGE. Mạng đối chiếu cho tổng 2 × 10²⁰. | Đạt |
-| 19 · Sửa phí nhiều lần | Đặt e2 lần lượt thành 1, 5, 0, 2, 1 và đảo thứ tự mảng cung sau mỗi lần sửa. | Lấy giá trị nhỏ nhất trong ba tổng 2 + e2 + 3, 7 và 9 cho mỗi lần chạy. | Kết quả lần lượt là 6, 7, 5, 7, 6. | Đạt |
-| 20 · Truy vết trên kết quả bị hỏng | Truyền null, undefined hoặc đối tượng rỗng; sau đó thử tiền nhiệm thiếu mã cung và tiền nhiệm tự trỏ về đích. | Mỗi trường hợp phải báo lỗi dữ liệu truy vết. | Trả mã INVALID_RESULT cho cả năm trường hợp. | Đạt |
+| 17 · Phí thập phân & độ phân giải `1e-6` | S→A(0,1), A→T(0,2), S→T(0,3); chu trình −0,1, −0,2, +0,3; sau đó đổi +0,3 thành 0,29999 | Hai tuyến đồng giá giữ tuyến đầu; chu trình tổng 0 hữu hạn; chu trình tổng −10⁻⁵ bị phát hiện âm | Giữ tuyến qua A; chu trình tổng 0 cho nhãn hữu hạn; đổi thành 0,29999 trả `unbounded` | Đạt |
+| 18 · Biên `1e6` | Trọng số `1e20` (vượt biên) và mạng đối chiếu `1e6 + 1e6` | Từ chối `1e20` ngay ở đầu vào; cộng đúng `1e6 + 1e6 = 2e6` | `1e20` ném `INVALID_GRAPH` (nêu `1e6`); mạng biên trả `2e6` | Đạt |
+| 19 · Sửa phí nhiều lần | Đặt e2 lần lượt thành 1, 5, 0, 2, 1 và đảo thứ tự mảng cung sau mỗi lần sửa | Lấy giá trị nhỏ nhất trong ba tổng 2 + e2 + 3, 7 và 9 cho mỗi lần chạy | Kết quả lần lượt là 6, 7, 5, 7, 6 | Đạt |
+| 20 · Truy vết trên kết quả bị hỏng | Truyền null, undefined hoặc đối tượng rỗng; tiền nhiệm thiếu mã cung hoặc tự trỏ về đích | Mỗi trường hợp phải báo lỗi dữ liệu truy vết | Trả mã `INVALID_RESULT` cho cả năm trường hợp | Đạt |
+| 21 · Lượt kiểm tra thứ V trong `steps` | Mạng 5 trạm có chu trình âm `A→B→A` và cung hạ lưu `B→T` | Ghi nhận cung còn giảm nhãn ở lượt 5 mà không đổi kết quả cuối; mạng dừng sớm không có bước lượt V | Khớp giữa `trace: true/false`, có bước `outcome: "negative-cycle"` | Đạt |
+| 22 · Số thực `100 + 1/3` | S→A(100), A→T(1/3) | Cộng bằng `Number` bình thường, không bị từ chối | `S → A → T`, tổng gần đúng `100 + 1/3` | Đạt |
+| 23 · Chu trình `0.1 + 0.2 - 0.3` | S→A(0), A→B(0,1), B→C(0,2), C→A(−0,3) | Tổng bằng 0, không báo chu trình âm | `negativeCycle: false`, `C` hữu hạn (`≈ 0,3`) | Đạt |
+| 24 · Chu trình âm thực sự | S→A(0), A→B(0,1), B→C(0,2), C→A(−0,35) | Phát hiện chu trình âm, `A, B, C` là `unbounded` | `negativeCycle: true`, `affectedNodes = {A, B, C}` | Đạt |
+| 25 · Trọng số `−1e308` | S→A(−1e308), chế độ `net` | Bị từ chối ở đầu vào với thông báo rõ (`1e6`) | `INVALID_COST` / `INVALID_GRAPH` | Đạt |
+| 26 · Chu trình tổng 0 ở biên lớn | S→A(999999), A→B(0,3), B→C(0,3), C→A(−0,6) | Không bị báo nhầm chu trình âm nhờ giới hạn `1e6` và độ phân giải `1e-6` | `negativeCycle: false`, `A=999999`, `B≈999999,3`, `C≈999999,6` | Đạt |
+| 27 · So sánh hai tuyến sát biên `1e6` | S→T(999999,5), S→A(999999), A→T(0) | Chọn tuyến rẻ hơn `S → A → T`, tổng `999999` | `T = 999999`, cung `[e2, e3]` | Đạt |
 
 **Đối chứng độc lập.** Chạy lại bằng `node Source/tests/doi-chieu.mjs`. Phép thử bổ sung dùng Floyd–Warshall trên 500 mạng có hướng từ 1 đến 7 đỉnh. Trọng số trong đáp án được tính theo đơn vị nguyên bằng một phần mười nghìn đồng/MWh. Cả 10.224 cặp nguồn–đích đều khớp, gồm 1.328 cặp có đường đi hữu hạn, 6.034 cặp có chi phí không bị chặn dưới và 2.862 cặp không tới được.
 

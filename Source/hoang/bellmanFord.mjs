@@ -1,5 +1,5 @@
-const MAX_EDGE_COST = 1e9;
-const EPS = 1e-9;
+const MAX_EDGE_COST = 1e6;
+const EPS = 1e-6;
 
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -59,7 +59,7 @@ export function validateGraph(graph) {
         }
       }
       if (!Number.isFinite(edge.cost) || Math.abs(edge.cost) > MAX_EDGE_COST) {
-        issues.push({ code: "INVALID_COST", field: `${field}.cost`, message: "Chi phí phải là một số hữu hạn có trị tuyệt đối không vượt quá 1e9." });
+        issues.push({ code: "INVALID_COST", field: `${field}.cost`, message: "Chi phí phải là một số hữu hạn có trị tuyệt đối không vượt quá 1e6." });
       } else if (edge.cost < 0 && costModel === "operating") {
         issues.push({ code: "NEGATIVE_OPERATING_COST", field: `${field}.cost`, message: "Phí truyền tải phải không âm. Chỉ dùng phí âm trong mô hình ưu đãi giả định net." });
       }

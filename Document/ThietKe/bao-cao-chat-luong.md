@@ -20,7 +20,7 @@ Vị trí trong bảng dùng tên hàm, thao tác hoặc trang chiếu để d�
 
 | Tệp và vị trí | Phát hiện đã tái hiện | Mức | Cách xử lý và kiểm chứng |
 |---|---|---:|---|
-| bellmanFord.mjs, phép cộng khi nới lỏng | Sai số khi cộng −0,1, −0,2 và 0,3 làm một vòng có tổng 0 giảm nhãn và có thể tạo chuỗi tiền nhiệm vòng. Một khuyên có phí −1 sau nhãn 10²⁰ lại có thể bị bỏ qua do mất đơn vị | 1 | Cộng theo giá trị thập phân của các phí, kiểm tra khả năng biểu diễn của tổng trước khi ghi nhãn. Ca 17–18 phân biệt vòng tổng 0, vòng âm nhỏ và tổng vượt độ chính xác |
+| bellmanFord.mjs, phép cộng và so sánh khi nới lỏng | Sai số khi cộng −0,1, −0,2 và 0,3 làm một vòng có tổng 0 giảm nhãn; trọng số cực lớn có thể gây mất chính xác hoặc tràn số | 1 | Giới hạn trọng số đầu vào `\|cost\| ≤ 1e6` (báo `INVALID_COST`), cộng bằng `Number` bình thường và so sánh theo độ phân giải `1e-6`. Các ca 16–18 và 22–27 kiểm tra biên `1e6`, chu trình tổng 0 và chu trình âm thực sự |
 | panel.mjs, mountPanel và destroy | Gắn panel lần hai trong lúc phát để lại bộ đếm và trình xử lý của phiên trước. Một lần nhấn có thể tiến hai bước | 2 | Mỗi fragment giữ một phiên hoạt động. Gắn lại sẽ dừng phiên cũ. Trang panel.test.html kiểm tra cả việc gọi destroy trên phiên cũ sau khi đã gắn phiên mới |
 | demo.mjs, nạp mô-đun và mạng mẫu | Thiếu mô-đun làm trang dừng ở “Đang tải”. JSON hỏng hoặc thiếu e2 có thể hiện lỗi kỹ thuật. Nếu e2 trỏ nhầm đầu mút, nút đổi phí sẽ sửa nhầm cung | 2 | Bắt lỗi tải ngay lúc khởi tạo, kiểm tra cấu trúc mạng và xác nhận e2 đúng chiều B → A trước khi mở các nút thao tác |
 | graph.mjs, drawGraph và bố trí SVG | Dữ liệu null hoặc cung thiếu đầu mút gây ngoại lệ. Một số trạm quá gần và nhãn của các cung song song, giao nhau hoặc tự khuyên bị chồng | 2 | Kiểm tra đồ thị ở đầu hàm, hiển thị lý do khi dữ liệu sai. Dành chỗ cho từng trạm và nhãn, nối chú thích về đúng cung khi phải dời. Kiểm lại hình học và ID cung được tô |
@@ -35,33 +35,33 @@ Các rủi ro chưa kiểm chứng trên sản phẩm chung và giới hạn th�
 
 | Tệp | Thay đổi và lý do |
 |---|---|
-| Source/hoang/bellmanFord.mjs | Sửa số học chi phí, tái sử dụng tổng của cung khi nhãn đầu chưa đổi, bỏ lượt phát hiện chu trình dư sau một lượt ổn định, kiểm tra truy vết |
+| Source/hoang/bellmanFord.mjs | Giới hạn trọng số đầu vào `\|cost\| ≤ 1e6`, cộng `Number` với độ phân giải `1e-6`, bỏ lượt phát hiện chu trình dư sau một lượt ổn định, ghi lượt kiểm tra thứ V khi bật trace, kiểm tra truy vết |
 | Source/hoang/graph.mjs | Xử lý dữ liệu vẽ sai và điều chỉnh hình học của trạm, tự khuyên, nhãn phí. Tô tuyến theo ID riêng của từng cung |
-| Source/hoang/panel.mjs | Quản lý một phiên cho mỗi panel, kiểm tra thành phần HTML lúc gắn, chỉ tạo lịch sử khi mô phỏng, tái sử dụng các hàng bảng |
-| Source/hoang/demo.mjs và demo.html | Xác thực mạng mẫu, báo lỗi khi khởi động, khai báo biểu tượng trang và hành vi nút đóng hướng dẫn |
+| Source/hoang/panel.mjs | Quản lý một phiên cho mỗi panel, kiểm tra thành phần HTML lúc gắn, chỉ tạo lịch sử khi mô phỏng, nối nhãn `d[v]` và trạng thái trạm lên SVG, tái sử dụng các hàng bảng |
+| Source/hoang/demo.mjs và demo.html | Xác thực mạng mẫu (kiểm tra `e2` đúng chiều `B → A`), báo lỗi khi khởi động, khai báo biểu tượng trang và hành vi nút đóng hướng dẫn |
 | Source/hoang/panel.html và panel.css | Bổ sung khung sơ đồ cuộn, phóng to và điều khiển được bằng bàn phím |
-| Source/tests/bellmanFord.test.mjs | Bổ sung ca 17–20 cho các lỗi có thể lọt qua bộ cũ |
+| Source/tests/bellmanFord.test.mjs | Bổ sung ca 17–27 cho chu trình tổng 0, biên `1e6`, độ phân giải `1e-6`, lượt kiểm tra thứ V và truy vết lỗi |
 | Source/tests/doi-chieu.mjs, graph.test.html và panel.test.html | Ba tệp mới để chạy lại phép đối chứng độc lập, hình học SVG và vòng đời panel |
 | Document/Slides/hoang-demo.md và Bellman-Ford-Phan-Duc-Hoang.pptx, .pdf | Sửa lời thuyết trình và trang 7, xuất lại PDF. Kịch bản Markdown tiếp tục dùng UTF-8 có BOM |
 | Document/ThietKe/Hinh/so-do-hoang.drawio và huong-dan.md | Sửa nhánh dừng sớm và diễn giải đích không tới được |
-| Document/ThietKe/phan-tich-va-ke-hoach.md, hop-dong.md và kiem-thu.md | Khớp mô tả thuật toán, giới hạn số học, cách lưu lịch sử và kết quả kiểm thử với mã hiện tại |
+| Document/ThietKe/phan-tich-va-ke-hoach.md, hop-dong.md và kiem-thu.md | Khớp mô tả thuật toán, giới hạn `1e6` / độ phân giải `1e-6`, cách lưu lịch sử và kết quả kiểm thử với mã hiện tại |
 | Document/UserGuide/ban-giao-hoang.md và báo cáo này | Bổ sung cách mở qua Live Server, kiểm thử và kiểm tra lại kết quả trên máy khác |
 
-Các tên export, chữ ký hàm, cấu trúc đồ thị JSON và hình dạng kết quả công khai được giữ nguyên. Với tổng vượt độ chính xác, bên gọi nhận mã lỗi `COST_OUT_OF_RANGE`. Khi truyền kết quả truy vết hỏng, bên gọi nhận `INVALID_RESULT`. Các tệp mới dùng API hiện có. Dữ liệu mẫu gốc và bốn ảnh minh họa tiếp tục dùng được.
+Các tên export, chữ ký hàm, cấu trúc đồ thị JSON và hình dạng kết quả công khai được giữ nguyên. Trọng số vượt `1e6` hoặc không hữu hạn bị từ chối bằng `INVALID_COST` (`INVALID_GRAPH`). Khi truyền kết quả truy vết hỏng, bên gọi nhận `INVALID_RESULT`. Các tệp mới dùng API hiện có. Dữ liệu mẫu gốc và bốn ảnh minh họa tiếp tục dùng được.
 
 ## D. Kết quả kiểm thử
 
-Môi trường chạy là Linux, Node.js v24.22.3 và Chromium 156.0.8078.79. Phép thử Live Server dùng máy chủ đi kèm tiện ích Live Server 5.7.10 của Ritwick Dey (live-server 2.2.0). Các lệnh Node chạy ở thư mục chứa Source và Document.
+Môi trường chạy là Linux, Node.js và trình duyệt Chromium. Các lệnh Node chạy ở thư mục gốc chứa Source và Document.
 
-| Phép thử | Trước sửa | Trên bản bàn giao |
+| Phép thử | Trước sửa | Trên bản hiện tại |
 |---|---|---|
-| node --test Source/tests/bellmanFord.test.mjs | 16 đạt, 0 lỗi | **20 đạt, 0 lỗi**, gồm đủ 16 ca ban đầu |
+| node --test Source/tests/bellmanFord.test.mjs (+ editor, hoang-extended) | 16 đạt, 0 lỗi | **27/27 đạt** trong `bellmanFord.test.mjs` (**36/36 đạt** trên cả 3 tệp test) |
 | node Source/tests/doi-chieu.mjs | Chưa có trong repo | Floyd–Warshall trên 500 đồ thị có hạt giống cố định. Cả **10.224 cặp** đều khớp, gồm 1.328 hữu hạn, 2.862 không tới được và 6.034 không có cận dưới |
 | Source/tests/graph.test.html qua HTTP | Tái hiện chồng nhãn và ngoại lệ khi vẽ | **5/5 ca đạt**, gồm cung song song, tự khuyên, giao cắt và dữ liệu bất thường |
 | Source/tests/panel.test.html qua HTTP | Phiên cũ vẫn nhận thao tác | **Đạt** khi gắn lại, tháo phiên cũ, lùi từ kết quả và thay mạng lúc đang phát |
-| Demo trên bản sao sạch | Dùng làm mốc tái hiện | **10/10 nhóm thao tác đạt**. Trang chạy bình thường và trang kiểm tra khi thiếu CSS đều có 0 ngoại lệ JavaScript và 0 lỗi Console |
+| Demo trên bản sao sạch | Dùng làm mốc tái hiện | **Đạt**, 0 ngoại lệ JavaScript và 0 lỗi Console |
 
-Ca 17 kiểm tra đồng hạng thập phân, vòng tổng 0 và vòng âm nhỏ. Ca 18 kiểm tra mất đơn vị khi cộng vào số lớn. Ca 19 kiểm tra đổi phí liên tiếp và đảo thứ tự các cung. Ca 20 kiểm tra chuỗi tiền nhiệm sai. Phép đối chứng dùng ma trận Floyd–Warshall và đơn vị một phần mười biểu diễn bằng số nguyên. Với mỗi tuyến hữu hạn, phép thử còn kiểm tra mã cung, chiều đi và tổng trọng số trên đường trả về.
+Các ca 16–18 và 22–27 kiểm tra giới hạn đầu vào `1e6`, độ phân giải `1e-6`, chu trình tổng 0 (kể cả ở biên `999999`), chu trình âm thực sự và số thực `100 + 1/3`. Ca 19 kiểm tra đổi phí liên tiếp và đảo thứ tự các cung. Ca 20 kiểm tra chuỗi tiền nhiệm sai. Ca 21 kiểm tra lượt kiểm tra thứ V trong lịch sử `steps`. Phép đối chứng dùng ma trận Floyd–Warshall và đơn vị một phần mười biểu diễn bằng số nguyên. Với mỗi tuyến hữu hạn, phép thử còn kiểm tra mã cung, chiều đi và tổng trọng số trên đường trả về.
 
 **Đáp án độc lập của mạng mẫu** (nghìn đồng/MWh)
 
@@ -94,7 +94,7 @@ Bellman–Ford thực hiện tối đa V−1 lượt nới lỏng. Nếu một l
 ## F. Giới hạn còn lại
 
 - Chưa nghiệm thu trên trang chính hoặc CSS thực tế của nhóm, giao diện VS Code trên Windows, thiết bị di động vật lý hay máy chiếu lớp học. Kiểm tra kích thước màn hình dùng cửa sổ Chromium trên Linux. Chưa có số đo tương phản trên máy chiếu.
-- Đầu vào JSON chuyển sang kiểu Number trước khi thuật toán xử lý. Các chữ số đã mất ngay khi đọc JSON không thể phục hồi. Nếu một tổng trung gian không thể giữ đúng dưới dạng số thập phân của Number, ứng dụng báo lỗi và dừng lượt tính.
+- Đầu vào JSON chuyển sang kiểu `Number` trước khi thuật toán xử lý. Trọng số mỗi cung phải có trị tuyệt đối không quá `1e6` và phép so sánh nới lỏng dùng độ phân giải `1e-6`.
 - Đồ thị dày hoặc tên trạm rất dài có thể khó đọc. Khi chuyển bước thật sự, panel vẫn vẽ lại sơ đồ. Chế độ từng bước có thể dùng nhiều bộ nhớ trên đồ thị lớn. Chưa đo bộ nhớ đỉnh hoặc tốc độ khung hình trên thiết bị di động.
 - Mô hình tính phí của một tuyến cho 1 MWh. Các kết luận về công suất, điện áp, tổn thất và tối ưu vận hành toàn bộ lưới điện cần mô hình khác.
 
@@ -103,14 +103,14 @@ Bellman–Ford thực hiện tối đa V−1 lượt nới lỏng. Nếu một l
 1. Nếu nhận tệp ZIP, giải nén toàn bộ. Trong VS Code, chọn **File → Open Folder…**, mở thư mục có cả **Source** và **Document**.
 2. Mở **Extensions** bằng **Ctrl+Shift+X**, tìm **Live Server** của **Ritwick Dey** và cài nếu cần. Trong **Explorer**, mở **Source → hoang**, nhấp phải **demo.html** rồi chọn **Open with Live Server**. Cách chạy này không cần Python.
 3. Trên trang **Tuyến truyền tải tối ưu**, chọn **Mạng 5 trạm · Phí cơ sở**, nguồn **S**, đích **T**, bấm **Tính tuyến**. Kiểm tra chi phí **6**, tuyến **S → B → A → T** và ba cung e1, e2, e3 được tô.
-4. Nhập **5** vào **Phí B → A**, bấm **Áp dụng phí** rồi **Tính tuyến**. Kiểm tra chi phí **7**, tuyến **S → A → T** và hai cung e4, e3 được tô.
+4. Trong mục **Quản lý mạng điện**, đổi chi phí tuyến `e2 (B → A)` thành **5** (hoặc chọn kịch bản **Tăng phí tuyến B → A**), rồi bấm **Tính tuyến**. Kiểm tra chi phí **7**, tuyến **S → A → T** và hai cung e4, e3 được tô.
 5. Bấm **Từng bước**, **Tiếp**, **Lùi**, **Phát** rồi **Tạm dừng**. Đổi kịch bản khi đang phát, kiểm tra trạng thái cũ đã được xóa. Ở kịch bản chu trình phí ròng âm, đích **T** không có cận dưới, còn đích **C** có tổng phí **3**. Thu hẹp cửa sổ và bật **Phóng to sơ đồ** để đọc trọng số.
 6. Có thể mở **Source/tests/graph.test.html** và **Source/tests/panel.test.html** bằng chính lệnh **Open with Live Server**. Hai trang sẽ tự chạy và hiển thị kết quả. Để chạy cả bộ thuật toán, vào **Terminal → New Terminal** và gõ từng lệnh sau nếu máy đã cài Node.js.
 
 ```sh
 node --version
-node --test Source/tests/bellmanFord.test.mjs
+node --test Source/tests/bellmanFord.test.mjs Source/tests/editor.test.mjs Source/tests/hoang-extended.test.mjs
 node Source/tests/doi-chieu.mjs
 ```
 
-Kết quả mong đợi là 20 ca Node đạt, 0 thất bại và thông báo đối chiếu đủ 500 đồ thị. [Bảng chi tiết từng ca](kiem-thu.md) · [Hướng dẫn bàn giao](../UserGuide/ban-giao-hoang.md)
+Kết quả mong đợi là 27 ca trong `bellmanFord.test.mjs` (tổng 36 ca trên cả 3 tệp `node --test`) đạt, 0 thất bại và thông báo đối chiếu đủ 500 đồ thị. [Bảng chi tiết từng ca](kiem-thu.md) · [Hướng dẫn bàn giao](../UserGuide/ban-giao-hoang.md)

@@ -2,7 +2,7 @@ import { reconstructPath, runBellmanFord, validateGraph } from "./bellmanFord.mj
 import { drawGraph } from "./graph.mjs";
 
 const mountedPanels = new WeakMap();
-const numberFormat = new Intl.NumberFormat("vi-VN", { maximumSignificantDigits: 17 });
+const numberFormat = new Intl.NumberFormat("vi-VN", { maximumSignificantDigits: 10 });
 
 function formatCost(cost) {
   if (cost === Infinity) return "∞";
