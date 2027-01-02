@@ -77,6 +77,12 @@ function addCost(distance, cost) {
   return sum === 0 ? 0 : sum;
 }
 
+function getPredecessor(edgeIndex, edges) {
+  if (edgeIndex === -1) return null;
+  const edge = edges[edgeIndex];
+  return { nodeId: edge.from, edgeId: edge.id };
+}
+
 function describeStep(edge, start, oldDistance, candidate, outcome) {
   if (outcome === "skipped") {
     return `Bỏ qua ${edge.from} → ${edge.to} vì chưa đến được ${edge.from}.`;
@@ -91,45 +97,42 @@ function describeStep(edge, start, oldDistance, candidate, outcome) {
 
 // Sau V−1 lượt, các đầu nhận còn giảm được là hạt giống.
 // Mọi đỉnh đi tiếp được từ một hạt giống cũng có chi phí không có cận dưới.
-function findAffectedNodesIndexed(nodeCount, edgeCount, fromIdx, toIdx, edgeCosts, dist) {
-  const degree = new Int32Array(nodeCount);
-  const affected = new Uint8Array(nodeCount);
-  const queue = new Int32Array(nodeCount);
-  let tail = 0;
+function findAffectedNodes(nodeCount, edgeCount, fromIdx, toIdx, edgeCosts, dist) {
+  const affected = new Array(nodeCount).fill(false);
+  const queue = [];
+  const seedEdges = [];
 
   for (let e = 0; e < edgeCount; e++) {
     const u = fromIdx[e];
     const v = toIdx[e];
-    degree[u]++;
     const start = dist[u];
-    if (start !== Infinity && addCost(start, edgeCosts[e]) < dist[v] - EPS) {
-      if (!affected[v]) {
-        affected[v] = 1;
-        queue[tail++] = v;
+    if (start !== Infinity) {
+      const candidate = addCost(start, edgeCosts[e]);
+      if (candidate < dist[v] - EPS) {
+        seedEdges.push({ edgeIndex: e, start, candidate });
+        if (!affected[v]) {
+          affected[v] = true;
+          queue.push(v);
+        }
       }
     }
   }
 
   let propagationEdgesScanned = 0;
-  if (tail > 0) {
-    // Xây danh sách kề nén (CSR) để BFS không cấp phát mảng con theo từng đỉnh.
-    const offsets = new Int32Array(nodeCount + 1);
-    for (let i = 0; i < nodeCount; i++) offsets[i + 1] = offsets[i] + degree[i];
-    const cursor = offsets.slice(0, nodeCount);
-    const targets = new Int32Array(edgeCount);
+  if (queue.length > 0) {
+    // Dựng danh sách kề để duyệt BFS từ các đỉnh hạt giống.
+    const adj = Array.from({ length: nodeCount }, () => []);
     for (let e = 0; e < edgeCount; e++) {
-      targets[cursor[fromIdx[e]]++] = toIdx[e];
+      adj[fromIdx[e]].push(toIdx[e]);
     }
 
-    for (let head = 0; head < tail; head++) {
+    for (let head = 0; head < queue.length; head++) {
       const u = queue[head];
-      const end = offsets[u + 1];
-      for (let i = offsets[u]; i < end; i++) {
+      for (const next of adj[u]) {
         propagationEdgesScanned++;
-        const next = targets[i];
         if (!affected[next]) {
-          affected[next] = 1;
-          queue[tail++] = next;
+          affected[next] = true;
+          queue.push(next);
         }
       }
     }
@@ -137,7 +140,7 @@ function findAffectedNodesIndexed(nodeCount, edgeCount, fromIdx, toIdx, edgeCost
 
   return {
     affected,
-    affectedCount: tail,
+    seedEdges,
     negativeCycleCheckEdges: edgeCount,
     propagationEdgesScanned
   };
@@ -153,21 +156,18 @@ export function runBellmanFord(graph, sourceId, { trace = true } = {}) {
 
   const nodeCount = graph.nodes.length;
   const edgeCount = graph.edges.length;
-  const nodeIds = new Array(nodeCount);
   const nodeIndex = new Map();
   for (let i = 0; i < nodeCount; i++) {
-    const id = graph.nodes[i].id;
-    nodeIds[i] = id;
-    nodeIndex.set(id, i);
+    nodeIndex.set(graph.nodes[i].id, i);
   }
   const sourceIndex = nodeIndex.get(sourceId);
   if (sourceIndex === undefined) {
     throw failure("UNKNOWN_SOURCE", "Trạm nguồn chưa có trong mạng.");
   }
 
-  const fromIdx = new Int32Array(edgeCount);
-  const toIdx = new Int32Array(edgeCount);
-  const edgeCosts = new Float64Array(edgeCount);
+  const fromIdx = new Array(edgeCount);
+  const toIdx = new Array(edgeCount);
+  const edgeCosts = new Array(edgeCount);
   for (let e = 0; e < edgeCount; e++) {
     const edge = graph.edges[e];
     fromIdx[e] = nodeIndex.get(edge.from);
@@ -175,11 +175,9 @@ export function runBellmanFord(graph, sourceId, { trace = true } = {}) {
     edgeCosts[e] = edge.cost;
   }
 
-  const dist = new Float64Array(nodeCount);
-  dist.fill(Infinity);
+  const dist = new Array(nodeCount).fill(Infinity);
   dist[sourceIndex] = 0;
-  const predEdge = new Int32Array(nodeCount);
-  predEdge.fill(-1);
+  const predEdge = new Array(nodeCount).fill(-1);
 
   const steps = [];
   const startedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -189,99 +187,71 @@ export function runBellmanFord(graph, sourceId, { trace = true } = {}) {
   let relaxations = 0;
   let skippedEdges = 0;
 
-  if (!trace) {
-    for (let pass = 1; pass < nodeCount; pass++) {
-      changed = false;
-      for (let e = 0; e < edgeCount; e++) {
-        edgesScanned++;
-        const start = dist[fromIdx[e]];
-        if (start === Infinity) {
-          skippedEdges++;
-          continue;
-        }
-        const v = toIdx[e];
-        const candidate = addCost(start, edgeCosts[e]);
-        if (candidate < dist[v] - EPS) {
+  for (let pass = 1; pass < nodeCount; pass++) {
+    changed = false;
+    for (let e = 0; e < edgeCount; e++) {
+      edgesScanned++;
+      const u = fromIdx[e];
+      const v = toIdx[e];
+      const start = dist[u];
+      const oldDistance = dist[v];
+      const oldPredecessor = trace ? getPredecessor(predEdge[v], graph.edges) : null;
+      let outcome = "skipped";
+      let candidate = Infinity;
+
+      if (start !== Infinity) {
+        candidate = addCost(start, edgeCosts[e]);
+        outcome = "unchanged";
+        if (candidate < oldDistance - EPS) {
           dist[v] = candidate;
           predEdge[v] = e;
+          outcome = "updated";
           changed = true;
           relaxations++;
         }
+      } else {
+        skippedEdges++;
       }
-      passes = pass;
-      if (!changed) break;
-    }
-  } else {
-    const predObjs = new Array(nodeCount).fill(null);
-    for (let pass = 1; pass < nodeCount; pass++) {
-      changed = false;
-      for (let e = 0; e < edgeCount; e++) {
-        edgesScanned++;
+
+      if (trace) {
         const edge = graph.edges[e];
-        const u = fromIdx[e];
-        const v = toIdx[e];
-        const start = dist[u];
-        const oldDistance = dist[v];
-        const oldPredecessor = predObjs[v];
-        let outcome = "skipped";
-        let candidate = Infinity;
-        if (start !== Infinity) {
-          candidate = addCost(start, edgeCosts[e]);
-          outcome = "unchanged";
-          if (candidate < oldDistance - EPS) {
-            dist[v] = candidate;
-            predEdge[v] = e;
-            predObjs[v] = { nodeId: edge.from, edgeId: edge.id };
-            outcome = "updated";
-            changed = true;
-            relaxations++;
-          }
-        } else {
-          skippedEdges++;
-        }
         steps.push({
           pass, edgeId: edge.id, from: edge.from, to: edge.to, outcome,
           oldDistance, newDistance: dist[v],
-          oldPredecessor, newPredecessor: predObjs[v],
+          oldPredecessor, newPredecessor: getPredecessor(predEdge[v], graph.edges),
           message: describeStep(edge, start, oldDistance, candidate, outcome)
         });
       }
-      passes = pass;
-      if (!changed) break;
     }
+    passes = pass;
+    if (!changed) break;
   }
 
   // Một lượt trọn vẹn không giảm nhãn nào đã chứng minh không còn cung cải thiện.
   const cycleCheck = changed
-    ? findAffectedNodesIndexed(nodeCount, edgeCount, fromIdx, toIdx, edgeCosts, dist)
-    : { affected: null, affectedCount: 0, negativeCycleCheckEdges: 0, propagationEdgesScanned: 0 };
+    ? findAffectedNodes(nodeCount, edgeCount, fromIdx, toIdx, edgeCosts, dist)
+    : { affected: null, seedEdges: [], negativeCycleCheckEdges: 0, propagationEdgesScanned: 0 };
 
-  if (trace && changed && cycleCheck.affectedCount > 0) {
-    // Lượt kiểm tra thứ V: chỉ ghi lại các cung còn giảm được nhãn để mô phỏng,
+  if (trace && cycleCheck.seedEdges.length > 0) {
+    // Lượt kiểm tra thứ V: ghi lại mọi cung còn giảm được nhãn (đúng thứ tự cung) để mô phỏng,
     // không cập nhật dist/predEdge và không đổi kết quả cuối.
-    for (let e = 0; e < edgeCount; e++) {
-      const start = dist[fromIdx[e]];
-      if (start === Infinity) continue;
-      const v = toIdx[e];
+    for (const { edgeIndex, start, candidate } of cycleCheck.seedEdges) {
+      const edge = graph.edges[edgeIndex];
+      const v = toIdx[edgeIndex];
       const oldDistance = dist[v];
-      const candidate = addCost(start, edgeCosts[e]);
-      if (candidate < oldDistance - EPS) {
-        const edge = graph.edges[e];
-        const pe = predEdge[v];
-        const currentPred = pe === -1 ? null : { nodeId: graph.edges[pe].from, edgeId: graph.edges[pe].id };
-        steps.push({
-          pass: nodeCount,
-          edgeId: edge.id,
-          from: edge.from,
-          to: edge.to,
-          outcome: "negative-cycle",
-          oldDistance,
-          newDistance: oldDistance,
-          oldPredecessor: currentPred,
-          newPredecessor: currentPred,
-          message: `Lượt kiểm tra thứ ${nodeCount}: ${start} + (${edge.cost}) = ${candidate} < ${oldDistance}. Cung ${edge.from} → ${edge.to} vẫn giảm được nhãn sau ${nodeCount - 1} lượt (dấu hiệu có chu trình âm tới được từ nguồn ảnh hưởng đến ${edge.to}; cung này không nhất thiết nằm trên chu trình âm).`
-        });
-      }
+      const currentPred = getPredecessor(predEdge[v], graph.edges);
+      steps.push({
+        pass: nodeCount,
+        edgeId: edge.id,
+        from: edge.from,
+        to: edge.to,
+        outcome: "negative-cycle",
+        oldDistance,
+        newDistance: oldDistance,
+        oldPredecessor: currentPred,
+        newPredecessor: currentPred,
+        message: `Lượt kiểm tra thứ ${nodeCount}: ${start} + (${edge.cost}) = ${candidate} < ${oldDistance}. Cung ${edge.from} → ${edge.to} vẫn giảm được nhãn sau ${nodeCount - 1} lượt (dấu hiệu có chu trình âm tới được từ nguồn ảnh hưởng đến ${edge.to}; cung này không nhất thiết nằm trên chu trình âm).`
+      });
     }
   }
 
@@ -291,7 +261,7 @@ export function runBellmanFord(graph, sourceId, { trace = true } = {}) {
   const affectedNodes = new Set();
 
   for (let i = 0; i < nodeCount; i++) {
-    const id = nodeIds[i];
+    const id = graph.nodes[i].id;
     if (cycleCheck.affected && cycleCheck.affected[i]) {
       affectedNodes.add(id);
       distances.set(id, -Infinity);
@@ -300,8 +270,7 @@ export function runBellmanFord(graph, sourceId, { trace = true } = {}) {
     } else {
       const d = dist[i];
       distances.set(id, d);
-      const pe = predEdge[i];
-      predecessors.set(id, pe === -1 ? null : { nodeId: graph.edges[pe].from, edgeId: graph.edges[pe].id });
+      predecessors.set(id, getPredecessor(predEdge[i], graph.edges));
       status.set(id, d === Infinity ? "unreachable" : "finite");
     }
   }
